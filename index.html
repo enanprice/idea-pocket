@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Idea Pocket</title>
-<meta name="theme-color" content="#e0402a">
+<meta name="theme-color" content="#1d4a34">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,8 +13,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
-/* Two screens. Record: one red field, one white button. Ideas: a tab per topic, a list of notes. */
-:root{color-scheme:light dark;--bg:light-dark(#f6f3ef,#14110e);--card:light-dark(#fff,#1f1a16);--ink:light-dark(#17130f,#f3eee8);--mute:light-dark(#6a6159,#a59b91);--line:light-dark(#e3ddd5,#352e28);--red:#e0402a;--hi:#ffcf33;--soft:light-dark(#fbf0e8,#2a211b);--tabh:calc(64px + env(safe-area-inset-bottom))}
+/* Two screens. Record: one forest-green field, one white button. Ideas: a tab per topic, a list of notes. */
+:root{color-scheme:light dark;--bg:light-dark(#f2f4ef,#0e1511);--card:light-dark(#fff,#16201a);--ink:light-dark(#122018,#ecf2ec);--mute:light-dark(#5b6a60,#98a89d);--line:light-dark(#dce3d9,#27352c);--green:#1d4a34;--green2:#163a29;--accent:light-dark(#1d5c3e,#86d0a2);--hi:#ffcf33;--soft:light-dark(#e9f2e8,#1c2b22);--tabh:calc(64px + env(safe-area-inset-bottom))}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
@@ -27,38 +27,48 @@ button{cursor:pointer}
 .gear svg{width:22px;height:22px}
 
 /* ---- record ---- */
-#pg-record{position:relative;min-height:calc(100dvh - var(--tabh));background:var(--red);color:#fff;display:grid;place-items:center;padding:max(70px,env(safe-area-inset-top)) 20px 28px;text-align:center}
+#pg-record{position:relative;min-height:calc(100dvh - var(--tabh));background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='1.5'%3E%3Cpath d='M-20 60c60-40 120 30 180-5s110-50 180-10'/%3E%3Cpath d='M-20 95c55-35 125 35 185 0s105-45 175-8'/%3E%3Cpath d='M-20 130c50-30 130 40 190 5s100-40 170-5'/%3E%3Cpath d='M40 250c0-40 40-62 80-50s58 50 22 70-102 20-102-20z'/%3E%3Cpath d='M62 248c0-24 26-38 52-30s36 32 12 44-64 10-64-14z'/%3E%3Cpath d='M-20 300c70-20 140 15 200-5s100-30 160-12'/%3E%3C/svg%3E") 0 0/320px;color:#fff;display:grid;place-items:center;padding:max(70px,env(safe-area-inset-top)) 20px 64px;text-align:center}
 .stack{display:grid;justify-items:center;gap:18px;width:min(100%,420px)}
-.mic{position:relative;width:min(62vw,240px);aspect-ratio:1;border-radius:50%;border:0;background:#fff;color:var(--red);display:grid;place-items:center;box-shadow:0 14px 0 -4px rgba(0,0,0,.18),inset 0 -12px 0 rgba(0,0,0,.06);touch-action:manipulation}
+.mic{position:relative;width:min(62vw,240px);aspect-ratio:1;border-radius:50%;border:0;background:#fff;color:var(--green);display:grid;place-items:center;box-shadow:0 14px 0 -4px rgba(0,0,0,.18),inset 0 -12px 0 rgba(0,0,0,.06);touch-action:manipulation}
 .mic svg{width:40%;height:40%}
-.mic::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:3px solid #fff;opacity:0}
-.mic.on{background:#17130f;color:#fff}
+.mic::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:3px solid var(--hi);opacity:0}
+.mic.on{background:#0c1a12;color:var(--hi)}
 .mic.on::after{animation:ring 1.4s ease-out infinite}
 @keyframes ring{from{transform:scale(.9);opacity:.9}to{transform:scale(1.16);opacity:0}}
 @media(prefers-reduced-motion:reduce){.mic.on::after{animation:none;opacity:.7}}
 .lbl{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;min-height:1.4em}
 .to{display:inline-flex;align-items:center;gap:8px;font-size:15px;opacity:.95}
 .to select{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:10px;min-height:44px;padding:0 10px;font-size:16px;max-width:60vw}
-.to select option{color:#17130f}
+.to select option{color:#122018}
 .status{font-size:14px;opacity:.9;min-height:1.4em;margin:0}
 .cancel{border:0;background:none;color:#fff;text-decoration:underline;min-height:44px;font-size:15px;opacity:.9}
 .bar{width:100%;height:8px;border-radius:99px;background:rgba(255,255,255,.3);overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:#fff;transition:width .3s}
+.cue{margin:0 0 6px;font-size:17px;font-weight:650;opacity:.92;max-width:22ch}
+.tally{position:absolute;left:0;right:0;bottom:18px;margin:0;font-size:14px;opacity:.75;font-variant-numeric:tabular-nums}
+.tally b{color:var(--hi);font-weight:750}
+#pg-record.rec .tally{visibility:hidden}
 
 /* ---- ideas ---- */
-.head{background:var(--red);color:#fff;padding:max(16px,env(safe-area-inset-top)) max(5vw,16px) 0;position:sticky;top:0;z-index:5}
-.head h1{font-size:30px;font-weight:850;padding:6px 0 10px}
+.head{background:var(--green2);color:#fff;padding:max(16px,env(safe-area-inset-top)) max(5vw,16px) 0;position:sticky;top:0;z-index:5}
+.head h1{font-size:30px;font-weight:850;padding:6px 0 10px;display:flex;align-items:center;gap:8px}
+.head h1 svg{width:26px;height:26px;color:var(--hi)}
 .tabsrow{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * max(5vw,16px));padding:0 max(5vw,16px)}
 .tabsrow::-webkit-scrollbar{display:none}
 .t{flex:none;min-height:46px;padding:0 14px;border:0;background:none;color:rgba(255,255,255,.8);font-weight:650;font-size:16px;border-bottom:3px solid transparent;white-space:nowrap}
 .t small{opacity:.75;margin-left:5px;font-weight:500}
-.t[aria-selected=true]{color:#fff;border-bottom-color:#fff}
+.t[aria-selected=true]{color:#fff;border-bottom-color:var(--hi)}
 .t.add{color:#fff;opacity:.85}
 .body{max-width:760px;margin:0 auto;padding:16px max(5vw,16px) 24px;display:grid;gap:12px}
 .bar2{display:flex;gap:8px;align-items:center}
 .bar2 input{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;background:var(--card);font-size:16px}
 .bar2 button{min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px;font-size:15px;white-space:nowrap}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-left:5px dotted var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+.card.lit{border-left:5px solid var(--hi)}
+.stage{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.stage svg{width:15px;height:15px}
+.card.lit .stage{color:var(--accent)}
+.card.lit .stage svg{color:var(--hi)}
 .card h3{font-size:19px;font-weight:750}
 .txt{margin:0;font-size:17px;white-space:pre-wrap}
 .txt.wait{color:var(--mute);font-style:italic}
@@ -68,8 +78,9 @@ button{cursor:pointer}
 details{font-size:15px;color:var(--mute)}
 summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .said{margin:4px 0 0;white-space:pre-wrap;color:var(--ink);opacity:.85;font-size:16px}
-.xbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--red);background:none;color:var(--red);font-weight:700;font-size:15px}
-.xbtn.solid{background:var(--red);color:#fff}
+.xbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--accent);background:none;color:var(--accent);font-weight:700;font-size:15px}
+.xbtn.solid{background:var(--green);border-color:var(--green);color:#fff}
+.xbtn svg{width:17px;height:17px;color:var(--hi)}
 .dlg input[type=password]{min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font-size:16px;background:var(--bg);color:var(--ink)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 12px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);font-weight:650;font-size:15px;font-variant-numeric:tabular-nums}
@@ -77,15 +88,16 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:10px}
 .meta time{white-space:nowrap;margin-right:auto}
 .meta select,.meta button{min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;font-size:14px;max-width:100%}
-.meta .go{color:var(--red);border-color:var(--red);font-weight:600}
+.meta .go{color:var(--accent);border-color:var(--accent);font-weight:600}
 .empty{text-align:center;color:var(--mute);padding:40px 16px;border:2px dashed var(--line);border-radius:16px}
 .empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:4px}
+.empty svg{display:block;margin:0 auto 12px;width:120px;height:56px;color:var(--accent)}
 
 /* ---- bottom nav, dialogs, toast ---- */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:9;display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;text-decoration:none;color:var(--mute);font-size:13px;font-weight:650}
 .nav a svg{width:24px;height:24px}
-.nav a[aria-current=page]{color:var(--red)}
+.nav a[aria-current=page]{color:var(--accent)}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:10;overflow:auto}
 .dlg form{background:var(--card);border-radius:16px;padding:20px;width:min(100%,420px);display:grid;gap:12px;max-height:calc(100dvh - 32px);overflow:auto}
 .dlg h3{font-size:22px}
@@ -112,6 +124,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 <section id="pg-record">
   <button class="gear" data-open="set" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
   <div class="stack">
+    <p class="cue">Caught one? Say it before it slips away.</p>
     <button id="mic" class="mic" aria-label="Record an idea">
       <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
       <svg id="stopIcon" viewBox="0 0 24 24" hidden><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>
@@ -122,12 +135,13 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
     <p id="status" class="status" aria-live="polite"></p>
     <div id="prog" class="bar" hidden><i id="progBar"></i></div>
   </div>
+  <p id="tally" class="tally" hidden></p>
 </section>
 
 <!-- ================= IDEAS ================= -->
 <section id="pg-ideas" hidden>
   <header class="head">
-    <h1>Ideas</h1>
+    <h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg>Ideas</h1>
     <nav id="tabs" class="tabsrow" role="tablist" aria-label="Topics"></nav>
   </header>
   <div class="body">
@@ -236,6 +250,8 @@ function when(ts){
   const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(now) - day(d)) / 864e5);
   return diff === 0 ? "Today, " + t : diff === 1 ? "Yesterday, " + t : d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" }) + ", " + t;
 }
+const BULB = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg>`;
+const PATH = `<svg viewBox="0 0 120 56" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 48c20-4 26-18 46-20s30 10 44-6" stroke-dasharray="1 9"/><circle cx="104" cy="16" r="9" fill="var(--hi)" stroke="none"/><path d="M104 2v3M118 16h-3M114 6l-2 2M94 6l2 2"/></svg>`;
 function card(n){
   const tr = busyT.has(n.id), ex = busyA.has(n.id), explained = !!(n.title || n.idea);
   let body;
@@ -244,15 +260,16 @@ function card(n){
   else body = `<p class="txt">${esc(n.raw)}</p>`;
   let xb = "";
   if (n.raw && ex) xb = `<p class="txt wait">Explaining…</p>`;
-  else if (n.raw && !explained) xb = `<div class="row"><button class="xbtn solid" data-act="explain">Explain this idea</button>${n.asked && !key() ? `<button class="xbtn" data-act="paste">Paste Claude's answer</button>` : ""}</div>`;
+  else if (n.raw && !explained) xb = `<div class="row"><button class="xbtn solid" data-act="explain">${BULB}Explain this idea</button>${n.asked && !key() ? `<button class="xbtn" data-act="paste">Paste Claude's answer</button>` : ""}</div>`;
   const opts = topics.map(f => `<option ${f === topicOf(n) ? "selected" : ""}>${esc(f)}</option>`).join("");
-  return `<article class="card" data-id="${esc(n.id)}">
+  return `<article class="card${explained ? " lit" : ""}" data-id="${esc(n.id)}">
+    <span class="stage">${explained ? BULB + "Explained idea" : "Raw idea"}</span>
     ${n.title ? `<h3>${esc(n.title)}</h3>` : ""}
     ${body}
     ${xb}
     ${n.hasAudio ? `<div class="row"><button class="pbtn" data-act="play">${PLAY}<span>Play${n.dur ? " · " + clock(n.dur) : ""}</span></button></div>` : ""}
     ${explained && n.raw ? `<details><summary>What you said</summary><p class="said">${esc(n.raw)}</p></details>` : ""}
-    <div class="meta"><time>${esc(when(n.created))}</time>
+    <div class="meta"><time>Caught ${esc(when(n.created).replace(/^[TY]/, c => c.toLowerCase()))}</time>
       <select data-act="move" aria-label="Topic">${opts}</select>
       ${n.hasAudio && !n.raw && !tr ? `<button data-act="trans" class="go">Write it out</button>` : ""}
       ${n.hasAudio ? `<button data-act="share">Save audio</button>` : ""}
@@ -268,6 +285,9 @@ function render(){
   $("to").innerHTML = topics.map(f => `<option>${esc(f)}</option>`).join("");
   $("to").value = topics.includes(keep) ? keep : topics.includes(ls.get("ip-lastniche")) ? ls.get("ip-lastniche") : UNSORTED;
   $("navCount").textContent = all.length ? `Ideas (${all.length})` : "Ideas";
+  const week = all.filter(n => n.created > Date.now() - 7 * 864e5).length;
+  $("tally").hidden = !all.length;
+  $("tally").innerHTML = `<b>${all.length}</b> idea${all.length > 1 ? "s" : ""} caught · <b>${week}</b> this week`;
   const waiting = [...busyT].length;
   if (!recording) $("status").textContent = waiting ? `Writing out ${waiting} note${waiting > 1 ? "s" : ""}…` : "";
   $("tabs").innerHTML = [["All", all.length], ...topics.map(f => [f, all.filter(n => topicOf(n) === f).length])]
@@ -276,7 +296,7 @@ function render(){
   const q = $("q").value.trim().toLowerCase();
   const shown = all.filter(n => (cur === "All" || topicOf(n) === cur) && (!q || [n.title, n.idea, n.why, n.next, n.raw].join(" ").toLowerCase().includes(q)));
   $("list").innerHTML = shown.length ? shown.map(card).join("")
-    : `<div class="empty"><b>${all.length ? "Nothing here yet" : "No ideas yet"}</b>${all.length ? (q ? "Nothing matches that search." : `Pick “${esc(cur)}” as the topic before you record, or move notes here from their card.`) : "Go to Record and tap the button."}</div>`;
+    : `<div class="empty">${all.length ? "" : PATH}<b>${all.length ? "Nothing here yet" : "No ideas yet"}</b>${all.length ? (q ? "Nothing matches that search." : `Pick “${esc(cur)}” as the topic before you record, or move notes here from their card.`) : "Your next walk will fix that. Go to Record and tap the button."}</div>`;
   if (playingId) updPlay();
 }
 
@@ -419,6 +439,7 @@ addEventListener("online", sweepT);
 let recording = false, mediaRec = null, stream = null, chunks = [], t0 = 0, tick = null, wake = null, discard = false;
 function setMic(on){
   $("mic").classList.toggle("on", on);
+  $("pg-record").classList.toggle("rec", on);
   $("micIcon").toggleAttribute("hidden", on); $("stopIcon").toggleAttribute("hidden", !on);
   $("mic").setAttribute("aria-label", on ? "Stop and save" : "Record an idea");
   $("lbl").textContent = on ? `${clock((Date.now() - t0) / 1000)} · tap to save` : "Tap to record";

@@ -1,12 +1,12 @@
 {
   "name": "Idea Pocket",
   "short_name": "Ideas",
-  "description": "Talk your ideas into folders while you walk. Claude tidies each one.",
+  "description": "Catch ideas by voice while you walk.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#e0402a",
-  "theme_color": "#e0402a",
+  "background_color": "#1d4a34",
+  "theme_color": "#1d4a34",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

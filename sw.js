@@ -1,7 +1,7 @@
 // Keeps Idea Pocket opening with no signal.
 // Pages: network first, cache as fallback. App files and the speech library (jsDelivr): cache first,
 // refreshed in the background. The speech model caches itself. Never touches the Claude API.
-const CACHE = "idea-pocket-v5";
+const CACHE = "idea-pocket-v6";
 const SHELL = ["./", "./index.html", "./whisper-worker.js", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
