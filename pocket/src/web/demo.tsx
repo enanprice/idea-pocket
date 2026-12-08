@@ -26,7 +26,7 @@ function Demo() {
 function newSeed() { const s = Math.floor(Math.random() * 1e9) + 1; localStorage.setItem(SEED_KEY, String(s)); return s }
 
 const css = document.createElement("style");
-css.textContent = `.demo-bar{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:1;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-radius:999px;background:#0d1117d9;border:1px solid #ffffff1f;font:12px system-ui,-apple-system,sans-serif;color:#8d98a4;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+css.textContent = `#root{position:fixed;inset:0}.demo-bar{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:1;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-radius:999px;background:#0d1117d9;border:1px solid #ffffff1f;font:12px system-ui,-apple-system,sans-serif;color:#8d98a4;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .demo-bar button{min-height:34px;padding:0 10px;border-radius:999px;border:1px solid #ffffff26;background:none;color:#e6ebf0;font:600 12px system-ui,-apple-system,sans-serif}
 .cw:has(.cw-sheet,.cw-chat)~.demo-bar{display:none}.cw-hint{bottom:calc(64px + env(safe-area-inset-bottom))}`;
 document.head.appendChild(css);

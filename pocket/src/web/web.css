@@ -1,5 +1,5 @@
 /* Cosmic Web. Space-black, with the colour coming from the topics themselves. */
-.cw { position: fixed; inset: 0; overflow: hidden; background: #05070a; color: #eef1f5; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+.cw { position: absolute; inset: 0; overflow: hidden; background: #05070a; color: #eef1f5; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
 .cw button { font: inherit; color: inherit; cursor: pointer; }
 .cw-host { position: absolute; inset: 0; }
 .cw-canvas { position: absolute; inset: 0; display: block; touch-action: none; }
@@ -33,7 +33,7 @@
 .cw-legend .white { background: #f3f0ff; box-shadow: 0 0 6px #fff; }
 .cw-legend .faint { height: 1px; background: #5fd39a77; }
 
-.cw-hint { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px; background: #0d1117cc; border: 1px solid #ffffff1a; font-size: 13px; color: #aeb7c2; white-space: nowrap; pointer-events: none; animation: cw-in .6s ease both; }
+.cw-hint { position: absolute; left: 50%; bottom: calc(24px + var(--cw-bottom, env(safe-area-inset-bottom))); transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px; background: #0d1117cc; border: 1px solid #ffffff1a; font-size: 13px; color: #aeb7c2; white-space: nowrap; pointer-events: none; animation: cw-in .6s ease both; }
 
 /* the "Pocket connected the dots" notice, styled like a phone notification */
 .cw-notice { position: absolute; left: 12px; right: 64px; top: calc(max(12px, env(safe-area-inset-top)) + 54px); max-width: 420px; margin: 0 auto; text-align: left; display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; border: 1px solid #ffcf3355; background: #15140ef0; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 8px 30px #000a, 0 0 24px #ffcf3322; animation: cw-drop .5s cubic-bezier(.2, .9, .3, 1.2) both; }
@@ -41,7 +41,7 @@
 .cw-notice span { font-size: 14px; color: #d8d3c0; }
 
 /* bottom sheet with the details of whatever you tapped */
-.cw-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 58dvh; overflow-y: auto; overscroll-behavior: contain; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); background: #0c1015f2; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid #ffffff1f; border-radius: 20px 20px 0 0; animation: cw-up .3s ease both; }
+.cw-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 58dvh; overflow-y: auto; overscroll-behavior: contain; padding: 18px 18px calc(18px + var(--cw-bottom, env(safe-area-inset-bottom))); background: #0c1015f2; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid #ffffff1f; border-radius: 20px 20px 0 0; animation: cw-up .3s ease both; }
 @media (min-width: 720px) { .cw-sheet { left: auto; right: 16px; bottom: 16px; width: 400px; border-radius: 20px; border: 1px solid #ffffff1f; max-height: calc(100dvh - 120px); } }
 .cw-sheet h2 { margin: 0 40px 6px 0; font-size: 22px; line-height: 1.2; }
 .cw-sheet p { margin: 0 0 10px; }
@@ -82,7 +82,7 @@
 .cw-typing span:nth-child(2) { animation-delay: .15s; } .cw-typing span:nth-child(3) { animation-delay: .3s; }
 .cw-suggest { display: flex; gap: 8px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
 .cw-suggest button { flex: none; min-height: 38px; padding: 0 12px; border-radius: 999px; border: 1px solid #ffffff22; background: none; font-size: 14px; }
-.cw-ask { display: flex; gap: 8px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #ffffff14; }
+.cw-ask { display: flex; gap: 8px; padding: 8px 12px calc(10px + var(--cw-bottom, env(safe-area-inset-bottom))); border-top: 1px solid #ffffff14; }
 .cw-ask input { flex: 1; min-width: 0; min-height: 46px; padding: 0 14px; border-radius: 999px; border: 1px solid #ffffff26; background: #0f141a; color: inherit; font-size: 16px; }
 .cw-ask button { min-height: 46px; padding: 0 16px; border-radius: 999px; border: 0; background: #ffcf33; color: #1a1400; font-weight: 800; }
 .cw-ask button:disabled, .cw-suggest button:disabled { opacity: .4; }

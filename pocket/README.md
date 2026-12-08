@@ -22,7 +22,7 @@ A 3D web of your ideas: each topic is a star with its ideas around it, and lines
 inside a topic or across topics. Tap a line to see why two ideas connect and to ask about it; that chat is saved.
 When several connected ideas fit together, Pocket offers one bigger idea.
 
-Right now it runs on made-up ideas at `web-demo.html`. The code is in `src/web/`:
+It's the Web tab in the app, empty until real ideas exist. The made-up version is at `web-demo.html` (linked from Settings). The code is in `src/web/`:
 `scene.ts` draws the 3D web, `CosmicWeb.tsx` is the screen around it, `demoData.ts` makes the fake ideas.
 Real links and answers need transcripts (step 3), similarity (step 6) and Claude.
 
