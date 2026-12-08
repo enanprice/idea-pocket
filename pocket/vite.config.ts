@@ -8,6 +8,7 @@ const base = process.env.BASE || "/";
 
 export default defineConfig({
   base,
+  build: { rollupOptions: { input: { main: "index.html", webDemo: "web-demo.html" } } },
   plugins: [
     react(),
     VitePWA({
@@ -28,7 +29,7 @@ export default defineConfig({
           { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       },
-      workbox: { navigateFallbackDenylist: [/\/api\//] }
+      workbox: { navigateFallbackDenylist: [/\/api\//, /web-demo/], globIgnores: ["**/web-demo.html", "**/webDemo-*"] } // the 3D demo is not part of the offline app
     })
   ]
 });

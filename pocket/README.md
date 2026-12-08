@@ -16,6 +16,16 @@ Then open the address it prints. `npm test` runs the tests, `npm run build` make
 
 Vercel builds and hosts it. Every push to GitHub makes a new version; pushes to `main` go to the main address.
 
+## Cosmic Web (prototype)
+
+A 3D web of your ideas: each topic is a star with its ideas around it, and lines join ideas that connect,
+inside a topic or across topics. Tap a line to see why two ideas connect and to ask about it; that chat is saved.
+When several connected ideas fit together, Pocket offers one bigger idea.
+
+Right now it runs on made-up ideas at `web-demo.html`. The code is in `src/web/`:
+`scene.ts` draws the 3D web, `CosmicWeb.tsx` is the screen around it, `demoData.ts` makes the fake ideas.
+Real links and answers need transcripts (step 3), similarity (step 6) and Claude.
+
 ## Build steps
 
 - [x] 0. Skeleton: app shell, dark layout, opens offline
