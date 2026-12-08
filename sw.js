@@ -15,6 +15,7 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const mine = url.origin === location.origin, lib = url.hostname === "cdn.jsdelivr.net";
   if (!mine && !lib) return;
+  if (mine && /\/(app|pocket)\//.test(url.pathname)) return; // the new Pocket app looks after itself
   if (mine && req.mode === "navigate") {
     e.respondWith(fetch(req).then(res => {
       const copy = res.clone(); caches.open(CACHE).then(c => c.put("./index.html", copy)); return res;

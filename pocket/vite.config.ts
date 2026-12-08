@@ -3,7 +3,11 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
+// BASE is the folder the app is served from: "/" on Vercel, "/idea-pocket/app/" for the GitHub Pages test copy.
+const base = process.env.BASE || "/";
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     VitePWA({
@@ -13,7 +17,8 @@ export default defineConfig({
         name: "Pocket",
         short_name: "Pocket",
         description: "Catch ideas by voice, then decide: do, park or kill.",
-        start_url: "/",
+        start_url: base,
+        scope: base,
         display: "standalone",
         background_color: "#0d1110",
         theme_color: "#0d1110",
@@ -23,7 +28,7 @@ export default defineConfig({
           { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       },
-      workbox: { navigateFallback: "/index.html", navigateFallbackDenylist: [/^\/api\//] }
+      workbox: { navigateFallbackDenylist: [/\/api\//] }
     })
   ]
 });
