@@ -1,0 +1,29 @@
+// Build settings. The PWA plugin writes the service worker that lets Pocket open with no signal.
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
+
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: "autoUpdate", // new versions install themselves the next time you open the app
+      includeAssets: ["icon-180.png"],
+      manifest: {
+        name: "Pocket",
+        short_name: "Pocket",
+        description: "Catch ideas by voice, then decide: do, park or kill.",
+        start_url: "/",
+        display: "standalone",
+        background_color: "#0d1110",
+        theme_color: "#0d1110",
+        icons: [
+          { src: "icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
+        ]
+      },
+      workbox: { navigateFallback: "/index.html", navigateFallbackDenylist: [/^\/api\//] }
+    })
+  ]
+});

@@ -1,0 +1,24 @@
+/* Dark and minimal. Every button is at least 48px tall so it's easy to hit while walking. */
+:root {
+  color-scheme: dark;
+  --bg: #0d1110; --panel: #151b19; --line: #25302c;
+  --ink: #e9efec; --muted: #8e9c96;
+  --green: #5fd39a; --spark: #ffcf33; --red: #ff6b5e;
+  --tabs: calc(64px + env(safe-area-inset-bottom));
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--spark); outline-offset: 2px; }
+.app { min-height: 100dvh; padding-bottom: var(--tabs); }
+.screen { padding: max(20px, env(safe-area-inset-top)) 20px 24px; max-width: 640px; margin: 0 auto; }
+.offline { margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 15px; }
+.placeholder { min-height: 60dvh; display: grid; place-content: center; text-align: center; gap: 4px; }
+.placeholder h1 { margin: 0 0 8px; font-size: 32px; letter-spacing: -0.01em; }
+.placeholder p { margin: 0; }
+.muted { color: var(--muted); font-size: 15px; }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; }
+.tab svg { width: 24px; height: 24px; }
+.tab[aria-current="page"] { color: var(--green); }
