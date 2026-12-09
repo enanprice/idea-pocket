@@ -4,7 +4,7 @@ name: Build Pocket
 on:
   push:
     branches: [main]
-    paths: ["pocket/**"]
+    paths: ["pocket/**", ".github/workflows/build-pocket.yml"]
   workflow_dispatch:
 permissions:
   contents: write
