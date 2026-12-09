@@ -26,7 +26,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* the Cosmic Web fills the screen above the bottom bar */
 .web-tab { position: fixed; left: 0; right: 0; top: 0; bottom: var(--tabs); --cw-bottom: 0px; }
 .web-loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); background: #05070a; }
-.demo-link { display: inline-block; margin-top: 18px; min-height: 44px; padding: 10px 0; color: var(--spark); font-weight: 600; }
+.demo-link { display: block; margin-top: 18px; min-height: 44px; padding: 10px 0; color: var(--spark); font-weight: 600; }
 
 /* ---- Record ---- */
 .rec { min-height: calc(100dvh - var(--tabs) - max(20px, env(safe-area-inset-top)) - 24px); display: grid; grid-template-rows: 1fr auto; gap: 16px; }

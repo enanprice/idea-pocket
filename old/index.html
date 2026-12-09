@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Idea Pocket</title>
+<meta name="theme-color" content="#1d4a34">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ideas">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* Two screens. Record: one forest-green field, one white button. Ideas: a tab per topic, a list of notes. */
+:root{color-scheme:light dark;--bg:light-dark(#f2f4ef,#0e1511);--card:light-dark(#fff,#16201a);--ink:light-dark(#122018,#ecf2ec);--mute:light-dark(#5b6a60,#98a89d);--line:light-dark(#dce3d9,#27352c);--green:#1d4a34;--green2:#163a29;--accent:light-dark(#1d5c3e,#86d0a2);--hi:#ffcf33;--soft:light-dark(#e9f2e8,#1c2b22);--tabh:calc(64px + env(safe-area-inset-bottom))}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;padding-bottom:var(--tabh)}
+h1,h3{margin:0;line-height:1.08;letter-spacing:-.01em}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.gear{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px;width:44px;height:44px;border-radius:12px;border:1.5px solid rgba(255,255,255,.55);background:none;color:#fff;display:grid;place-items:center}
+.gear svg{width:22px;height:22px}
+
+/* ---- record ---- */
+#pg-record{position:relative;min-height:calc(100dvh - var(--tabh));background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='1.5'%3E%3Cpath d='M-20 60c60-40 120 30 180-5s110-50 180-10'/%3E%3Cpath d='M-20 95c55-35 125 35 185 0s105-45 175-8'/%3E%3Cpath d='M-20 130c50-30 130 40 190 5s100-40 170-5'/%3E%3Cpath d='M40 250c0-40 40-62 80-50s58 50 22 70-102 20-102-20z'/%3E%3Cpath d='M62 248c0-24 26-38 52-30s36 32 12 44-64 10-64-14z'/%3E%3Cpath d='M-20 300c70-20 140 15 200-5s100-30 160-12'/%3E%3C/svg%3E") 0 0/320px;color:#fff;display:grid;place-items:center;padding:max(70px,env(safe-area-inset-top)) 20px 64px;text-align:center}
+.stack{display:grid;justify-items:center;gap:18px;width:min(100%,420px)}
+.mic{position:relative;width:min(62vw,240px);aspect-ratio:1;border-radius:50%;border:0;background:#fff;color:var(--green);display:grid;place-items:center;box-shadow:0 14px 0 -4px rgba(0,0,0,.18),inset 0 -12px 0 rgba(0,0,0,.06);touch-action:manipulation}
+.mic svg{width:40%;height:40%}
+.mic::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:3px solid var(--hi);opacity:0}
+.mic.on{background:#0c1a12;color:var(--hi)}
+.mic.on::after{animation:ring 1.4s ease-out infinite}
+@keyframes ring{from{transform:scale(.9);opacity:.9}to{transform:scale(1.16);opacity:0}}
+@media(prefers-reduced-motion:reduce){.mic.on::after{animation:none;opacity:.7}}
+.lbl{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;min-height:1.4em}
+.to{display:inline-flex;align-items:center;gap:8px;font-size:15px;opacity:.95}
+.to select{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:10px;min-height:44px;padding:0 10px;font-size:16px;max-width:60vw}
+.to select option{color:#122018}
+.status{font-size:14px;opacity:.9;min-height:1.4em;margin:0}
+.cancel{border:0;background:none;color:#fff;text-decoration:underline;min-height:44px;font-size:15px;opacity:.9}
+.bar{width:100%;height:8px;border-radius:99px;background:rgba(255,255,255,.3);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#fff;transition:width .3s}
+.cue{margin:0 0 6px;font-size:17px;font-weight:650;opacity:.92;max-width:22ch}
+.tally{position:absolute;left:0;right:0;bottom:18px;margin:0;font-size:14px;opacity:.75;font-variant-numeric:tabular-nums}
+.tally b{color:var(--hi);font-weight:750}
+#pg-record.rec .tally{visibility:hidden}
+
+/* ---- ideas ---- */
+.head{background:var(--green2);color:#fff;padding:max(16px,env(safe-area-inset-top)) max(5vw,16px) 0;position:sticky;top:0;z-index:5}
+.head h1{font-size:30px;font-weight:850;padding:6px 0 10px;display:flex;align-items:center;gap:8px}
+.head h1 svg{width:26px;height:26px;color:var(--hi)}
+.tabsrow{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * max(5vw,16px));padding:0 max(5vw,16px)}
+.tabsrow::-webkit-scrollbar{display:none}
+.t{flex:none;min-height:46px;padding:0 14px;border:0;background:none;color:rgba(255,255,255,.8);font-weight:650;font-size:16px;border-bottom:3px solid transparent;white-space:nowrap}
+.t small{opacity:.75;margin-left:5px;font-weight:500}
+.t[aria-selected=true]{color:#fff;border-bottom-color:var(--hi)}
+.t.add{color:#fff;opacity:.85}
+.body{max-width:760px;margin:0 auto;padding:16px max(5vw,16px) 24px;display:grid;gap:12px}
+.bar2{display:flex;gap:8px;align-items:center}
+.bar2 input{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;background:var(--card);font-size:16px}
+.bar2 button{min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px;font-size:15px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-left:5px dotted var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+.card.lit{border-left:5px solid var(--hi)}
+.stage{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.stage svg{width:15px;height:15px}
+.card.lit .stage{color:var(--accent)}
+.card.lit .stage svg{color:var(--hi)}
+.card h3{font-size:19px;font-weight:750}
+.txt{margin:0;font-size:17px;white-space:pre-wrap}
+.txt.wait{color:var(--mute);font-style:italic}
+.next{margin:0;font-size:15px;padding:8px 12px;border-radius:10px;background:var(--soft)}
+.exp{margin:0;font-size:17px}
+.why{margin:0;font-size:15px;color:var(--mute)}
+details{font-size:15px;color:var(--mute)}
+summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
+.said{margin:4px 0 0;white-space:pre-wrap;color:var(--ink);opacity:.85;font-size:16px}
+.xbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--accent);background:none;color:var(--accent);font-weight:700;font-size:15px}
+.xbtn.solid{background:var(--green);border-color:var(--green);color:#fff}
+.xbtn svg{width:17px;height:17px;color:var(--hi)}
+.dlg input[type=password]{min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font-size:16px;background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 12px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);font-weight:650;font-size:15px;font-variant-numeric:tabular-nums}
+.pbtn svg{width:18px;height:18px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:10px}
+.meta time{white-space:nowrap;margin-right:auto}
+.meta select,.meta button{min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;font-size:14px;max-width:100%}
+.meta .go{color:var(--accent);border-color:var(--accent);font-weight:600}
+.empty{text-align:center;color:var(--mute);padding:40px 16px;border:2px dashed var(--line);border-radius:16px}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:4px}
+.empty svg{display:block;margin:0 auto 12px;width:120px;height:56px;color:var(--accent)}
+
+/* ---- bottom nav, dialogs, toast ---- */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:9;display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;text-decoration:none;color:var(--mute);font-size:13px;font-weight:650}
+.nav a svg{width:24px;height:24px}
+.nav a[aria-current=page]{color:var(--accent)}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:10;overflow:auto}
+.dlg form{background:var(--card);border-radius:16px;padding:20px;width:min(100%,420px);display:grid;gap:12px;max-height:calc(100dvh - 32px);overflow:auto}
+.dlg h3{font-size:22px}
+.dlg p{margin:0;color:var(--mute);font-size:15px}
+.dlg label{font-weight:600;font-size:15px;display:grid;gap:6px}
+.dlg input[type=text],.dlg textarea{min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font-size:16px;background:var(--bg);color:var(--ink);font-weight:400}
+.dlg textarea{min-height:140px}
+.dlg hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.dlg .row{justify-content:flex-end}
+.dlg .left{justify-content:flex-start}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;font-weight:650;border:2px solid var(--ink);background:none}
+.btn.go{background:var(--ink);color:var(--bg)}
+.nlist{display:grid;gap:8px}
+.nrow{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 12px}
+.nrow span{flex:1;font-weight:600;overflow-wrap:anywhere}
+.nrow button{min-height:40px;border:1px solid var(--line);border-radius:10px;background:none;padding:0 10px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 14px);transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100% - 32px);z-index:11;font-size:15px}
+.toast button{background:none;border:0;color:var(--hi);font-weight:650;min-height:40px;padding:0 8px}
+</style>
+</head>
+<body>
+
+<!-- ================= RECORD ================= -->
+<section id="pg-record">
+  <button class="gear" data-open="set" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
+  <div class="stack">
+    <p class="cue">Caught one? Say it before it slips away.</p>
+    <button id="mic" class="mic" aria-label="Record an idea">
+      <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+      <svg id="stopIcon" viewBox="0 0 24 24" hidden><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>
+    </button>
+    <div id="lbl" class="lbl">Tap to record</div>
+    <button id="cancel" class="cancel" hidden>Cancel this one</button>
+    <label class="to" for="to">Topic <select id="to"></select></label>
+    <p id="status" class="status" aria-live="polite"></p>
+    <div id="prog" class="bar" hidden><i id="progBar"></i></div>
+  </div>
+  <p id="tally" class="tally" hidden></p>
+</section>
+
+<!-- ================= IDEAS ================= -->
+<section id="pg-ideas" hidden>
+  <header class="head">
+    <h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg>Ideas</h1>
+    <nav id="tabs" class="tabsrow" role="tablist" aria-label="Topics"></nav>
+  </header>
+  <div class="body">
+    <div class="bar2"><input id="q" type="search" placeholder="Search" aria-label="Search ideas"><button id="manage">Edit topics</button></div>
+    <div id="list" style="display:grid;gap:12px"></div>
+  </div>
+</section>
+
+<nav class="nav" aria-label="Pages">
+  <a href="#record" id="nav-record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>Record</a>
+  <a href="#ideas" id="nav-ideas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span id="navCount">Ideas</span></a>
+</nav>
+
+<!-- ================= DIALOGS ================= -->
+<div id="dlg" class="dlg" hidden><form id="dform"><h3 id="dtitle"></h3><p id="dtext"></p><input id="dinput" type="text" maxlength="40" autocomplete="off"><div class="row"><button type="button" class="btn" data-close>Cancel</button><button id="dyes" class="btn go">OK</button></div></form></div>
+
+<div id="edit" class="dlg" hidden><form id="eform"><h3>Edit note</h3><label>What you said<textarea id="eRaw"></textarea></label><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn go">Save</button></div></form></div>
+
+<div id="paste" class="dlg" hidden><form id="pform"><h3>Paste Claude's answer</h3><p>In Claude, press and hold its answer, tap Copy, then paste it here.</p><textarea id="pText" aria-label="Claude's answer"></textarea><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn go">Save</button></div></form></div>
+
+<div id="nm" class="dlg" hidden><form id="nform">
+  <h3>Topics</h3>
+  <p>Make a tab for each kind of idea: Business, Music, YouTube… Deleting a topic moves its notes to Unsorted.</p>
+  <div id="nlist" class="nlist"></div>
+  <label>New topic<input id="nnew" type="text" maxlength="40" placeholder="e.g. Side hustles" autocomplete="off"></label>
+  <div class="row"><button type="button" class="btn" data-close>Done</button><button class="btn go">Add</button></div>
+</form></div>
+
+<div id="set" class="dlg" hidden><form id="sform">
+  <h3>Settings</h3>
+  <p>Your voice is turned into text on this phone. The first time needs a 77 MB download, so do it on wifi. After that it works with no signal.</p>
+  <div class="row left"><button type="button" id="dlModel" class="btn">Download speech model</button></div>
+  <p id="modelState"></p>
+  <hr>
+  <p>Notes and recordings live on this phone only. Download a backup now and then (it includes the recordings).</p>
+  <hr>
+  <p><b>Explain automatically (optional).</b> Normally “Explain this idea” opens your Claude app for free. If you'd rather every note gets explained on its own, paste a Claude API key here. It comes from console.anthropic.com (separate pay-as-you-go account, about 1p per idea). It stays on this phone.</p>
+  <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" aria-label="Claude API key">
+  <hr>
+  <div class="row left"><button type="button" id="exp" class="btn">Download backup</button><button type="button" id="imp" class="btn">Restore</button></div>
+  <input id="impFile" type="file" accept="application/json,.json" hidden>
+  <div class="row"><button type="button" class="btn go" data-close>Done</button></div>
+</form></div>
+
+<div id="toast" class="toast" role="status" hidden><span id="tmsg"></span><button id="tact" hidden>Undo</button></div>
+
+<script>
+{
+/* =====================================================================
+   PLUG YOUR AI IN HERE.
+   pairAI(note) runs every time a note has just been written out.
+   `note` looks like:
+     { id, topic, raw: "what you said", created: <ms>, hasAudio, dur: <seconds>,
+       title: "", idea: "", next: "" }
+   Return an object with any fields to save on the note, e.g.
+     return { title: "Bread subscription", idea: "…", next: "…" }
+   and the card shows them. Return nothing to leave the note as it is.
+   It may be async (call your own API). Errors are caught and ignored.
+   ===================================================================== */
+async function pairAI(note){
+  return key() ? explainWithClaude(note) : null;   // swap in your own AI here
+}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls = { get(k){ try { return localStorage.getItem(k) } catch { return null } }, set(k, v){ try { localStorage.setItem(k, v) } catch {} } };
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+const UNSORTED = "Unsorted";
+const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.5" height="15" rx="1"/><rect x="13.5" y="4.5" width="4.5" height="15" rx="1"/></svg>';
+const clock = s => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
+
+/* ---------- storage (IndexedDB, on this device) ---------- */
+let idb;
+const openDB = () => new Promise((res, rej) => {
+  const r = indexedDB.open("idea-pocket", 1);
+  r.onupgradeneeded = () => { const d = r.result; d.createObjectStore("notes", { keyPath: "id" }); d.createObjectStore("audio"); d.createObjectStore("meta") };
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+const op = (store, mode, fn) => new Promise((res, rej) => {
+  const t = idb.transaction(store, mode), r = fn(t.objectStore(store));
+  t.oncomplete = () => res(r?.result); t.onerror = t.onabort = () => rej(t.error);
+});
+const getAudio = id => op("audio", "readonly", s => s.get(id)).catch(() => null);
+let notes = new Map(), topics = [UNSORTED], cur = "All";
+const busyT = new Set(), busyA = new Set();
+async function putNote(n){ notes.set(n.id, n); render(); try { await op("notes", "readwrite", s => s.put(n)) } catch { toast("Couldn't save. Is the phone out of storage?") } }
+async function delNote(id){ notes.delete(id); render(); await op("notes", "readwrite", s => s.delete(id)).catch(() => {}); await op("audio", "readwrite", s => s.delete(id)).catch(() => {}) }
+async function setTopics(l){ topics = [UNSORTED, ...l.filter(x => x !== UNSORTED)]; render(); await op("meta", "readwrite", s => s.put(topics, "folders")).catch(() => {}) }
+const topicOf = n => topics.includes(n.topic) ? n.topic : UNSORTED;
+
+/* ---------- pages ---------- */
+function route(){
+  const p = location.hash === "#ideas" ? "ideas" : "record";
+  $("pg-record").hidden = p !== "record"; $("pg-ideas").hidden = p !== "ideas";
+  for (const k of ["record", "ideas"]) k === p ? $("nav-" + k).setAttribute("aria-current", "page") : $("nav-" + k).removeAttribute("aria-current");
+  scrollTo(0, 0);
+}
+addEventListener("hashchange", route);
+
+/* ---------- rendering ---------- */
+const sorted = () => [...notes.values()].sort((a, b) => b.created - a.created);
+function when(ts){
+  const d = new Date(ts), now = new Date(), t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(now) - day(d)) / 864e5);
+  return diff === 0 ? "Today, " + t : diff === 1 ? "Yesterday, " + t : d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" }) + ", " + t;
+}
+const BULB = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg>`;
+const PATH = `<svg viewBox="0 0 120 56" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 48c20-4 26-18 46-20s30 10 44-6" stroke-dasharray="1 9"/><circle cx="104" cy="16" r="9" fill="var(--hi)" stroke="none"/><path d="M104 2v3M118 16h-3M114 6l-2 2M94 6l2 2"/></svg>`;
+function card(n){
+  const tr = busyT.has(n.id), ex = busyA.has(n.id), explained = !!(n.title || n.idea);
+  let body;
+  if (!n.raw) body = `<p class="txt wait">${tr ? "Writing it out…" : esc(n.terr || "Waiting to be written out.")}</p>`;
+  else if (explained) body = `${n.idea ? `<p class="exp">${esc(n.idea)}</p>` : ""}${n.why ? `<p class="why"><b>Why it matters:</b> ${esc(n.why)}</p>` : ""}${n.next ? `<p class="next"><b>First step:</b> ${esc(n.next)}</p>` : ""}`;
+  else body = `<p class="txt">${esc(n.raw)}</p>`;
+  let xb = "";
+  if (n.raw && ex) xb = `<p class="txt wait">Explaining…</p>`;
+  else if (n.raw && !explained) xb = `<div class="row"><button class="xbtn solid" data-act="explain">${BULB}Explain this idea</button>${n.asked && !key() ? `<button class="xbtn" data-act="paste">Paste Claude's answer</button>` : ""}</div>`;
+  const opts = topics.map(f => `<option ${f === topicOf(n) ? "selected" : ""}>${esc(f)}</option>`).join("");
+  return `<article class="card${explained ? " lit" : ""}" data-id="${esc(n.id)}">
+    <span class="stage">${explained ? BULB + "Explained idea" : "Raw idea"}</span>
+    ${n.title ? `<h3>${esc(n.title)}</h3>` : ""}
+    ${body}
+    ${xb}
+    ${n.hasAudio ? `<div class="row"><button class="pbtn" data-act="play">${PLAY}<span>Play${n.dur ? " · " + clock(n.dur) : ""}</span></button></div>` : ""}
+    ${explained && n.raw ? `<details><summary>What you said</summary><p class="said">${esc(n.raw)}</p></details>` : ""}
+    <div class="meta"><time>Caught ${esc(when(n.created).replace(/^[TY]/, c => c.toLowerCase()))}</time>
+      <select data-act="move" aria-label="Topic">${opts}</select>
+      ${n.hasAudio && !n.raw && !tr ? `<button data-act="trans" class="go">Write it out</button>` : ""}
+      ${n.hasAudio ? `<button data-act="share">Save audio</button>` : ""}
+      ${explained ? `<button data-act="explain">Explain again</button>` : ""}
+      <button data-act="edit">Edit</button>
+      <button data-act="del">Delete</button></div>
+  </article>`;
+}
+function render(){
+  if (cur !== "All" && !topics.includes(cur)) cur = "All";
+  const all = sorted();
+  const keep = $("to").value;
+  $("to").innerHTML = topics.map(f => `<option>${esc(f)}</option>`).join("");
+  $("to").value = topics.includes(keep) ? keep : topics.includes(ls.get("ip-lastniche")) ? ls.get("ip-lastniche") : UNSORTED;
+  $("navCount").textContent = all.length ? `Ideas (${all.length})` : "Ideas";
+  const week = all.filter(n => n.created > Date.now() - 7 * 864e5).length;
+  $("tally").hidden = !all.length;
+  $("tally").innerHTML = `<b>${all.length}</b> idea${all.length > 1 ? "s" : ""} caught · <b>${week}</b> this week`;
+  const waiting = [...busyT].length;
+  if (!recording) $("status").textContent = waiting ? `Writing out ${waiting} note${waiting > 1 ? "s" : ""}…` : "";
+  $("tabs").innerHTML = [["All", all.length], ...topics.map(f => [f, all.filter(n => topicOf(n) === f).length])]
+    .map(([f, c]) => `<button class="t" role="tab" data-f="${esc(f)}" aria-selected="${f === cur}">${esc(f)}<small>${c}</small></button>`).join("")
+    + `<button class="t add" id="newT" aria-label="Add topic">+ Topic</button>`;
+  const q = $("q").value.trim().toLowerCase();
+  const shown = all.filter(n => (cur === "All" || topicOf(n) === cur) && (!q || [n.title, n.idea, n.why, n.next, n.raw].join(" ").toLowerCase().includes(q)));
+  $("list").innerHTML = shown.length ? shown.map(card).join("")
+    : `<div class="empty">${all.length ? "" : PATH}<b>${all.length ? "Nothing here yet" : "No ideas yet"}</b>${all.length ? (q ? "Nothing matches that search." : `Pick “${esc(cur)}” as the topic before you record, or move notes here from their card.`) : "Your next walk will fix that. Go to Record and tap the button."}</div>`;
+  if (playingId) updPlay();
+}
+
+/* ---------- on-phone transcription (Whisper in a worker) ---------- */
+let worker = null, wid = 0;
+const pending = new Map(), files = {};
+function getWorker(){
+  if (worker) return worker;
+  worker = new Worker("whisper-worker.js", { type: "module" });
+  worker.onmessage = ({ data }) => {
+    if (data.type === "progress") { onProgress(data.p); return }
+    if (data.type === "model") { ls.set("ip-model", "1"); $("prog").hidden = true; showModelState(); return }
+    if (data.type === "log") { console.warn(data.msg); return }
+    const p = pending.get(data.id); if (!p) return;
+    pending.delete(data.id);
+    data.type === "error" ? p.rej(new Error(data.msg)) : p.res(data);
+  };
+  worker.onerror = e => { console.error(e); for (const p of pending.values()) p.rej(new Error("the speech model crashed (phone low on memory?)")); pending.clear(); worker = null };
+  return worker;
+}
+const callW = (msg, transfer) => new Promise((res, rej) => { const id = ++wid; pending.set(id, { res, rej }); getWorker().postMessage({ ...msg, id }, transfer || []) });
+function onProgress(p){
+  if (p.status !== "progress" || !p.file) return;
+  files[p.file] = [p.loaded || 0, p.total || 0];
+  const [l, t] = Object.values(files).reduce((a, [x, y]) => [a[0] + x, a[1] + y], [0, 0]);
+  if (t < 2e6) return;
+  $("prog").hidden = false; $("progBar").style.width = Math.min(100, l / t * 100) + "%";
+  if (!recording) $("status").textContent = `Getting speech ready (one time): ${Math.round(l / 1e6)} of ${Math.round(t / 1e6)} MB`;
+  $("modelState").textContent = `Downloading: ${Math.round(l / 1e6)} of ${Math.round(t / 1e6)} MB`;
+  if (l >= t) setTimeout(() => $("prog").hidden = true, 800);
+}
+function showModelState(){ $("modelState").textContent = ls.get("ip-model") ? "Speech model downloaded. Works offline." : "Not downloaded yet." }
+async function toPCM(blob){
+  const buf = await blob.arrayBuffer();
+  const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const decode = (rate, b) => new Promise((res, rej) => { const c = new Off(1, 1, rate); const p = c.decodeAudioData(b, res, rej); p?.then?.(res, rej) });
+  let ab, rate = 16000;
+  try { ab = await decode(16000, buf.slice(0)) } catch { ab = await decode(44100, buf.slice(0)); rate = 44100 }
+  const n = ab.numberOfChannels, len = ab.length, mono = new Float32Array(len);
+  for (let c = 0; c < n; c++) { const d = ab.getChannelData(c); for (let i = 0; i < len; i++) mono[i] += d[i] / n }
+  if (rate === 16000) return mono;
+  const outLen = Math.floor(len * 16000 / rate), out = new Float32Array(outLen), k = rate / 16000;
+  for (let i = 0; i < outLen; i++) { const x = i * k, j = Math.floor(x), f = x - j; out[i] = mono[j] * (1 - f) + (mono[j + 1] ?? mono[j]) * f }
+  return out;
+}
+async function transcribe(id){
+  const n = notes.get(id); if (!n || busyT.has(id)) return;
+  busyT.add(id); render();
+  try {
+    const blob = await getAudio(id); if (!blob) throw new Error("the recording is missing");
+    const pcm = await toPCM(blob);
+    if (pcm.length < 16000 * 0.4) throw new Error("too short to hear anything");
+    const { text } = await callW({ type: "run", audio: pcm }, [pcm.buffer]);
+    busyT.delete(id);
+    const latest = notes.get(id); if (!latest) return;
+    const done = { ...latest, raw: text, terr: text ? "" : "Couldn't make out any words. Tap Play to listen." };
+    await putNote(done);
+    if (text) runAI(id);
+  } catch (e) {
+    busyT.delete(id);
+    const latest = notes.get(id);
+    const offline = !navigator.onLine && !ls.get("ip-model");
+    if (latest) await putNote({ ...latest, terr: offline ? "Will be written out once you have signal (one-time download)." : "Couldn't write this out: " + e.message + ". Tap Play to listen." });
+  } finally { busyT.delete(id); render() }
+}
+async function runAI(id, loud){
+  const n = notes.get(id); if (!n || busyA.has(id)) return;
+  busyA.add(id); render();
+  try {
+    const add = await pairAI({ ...n });
+    busyA.delete(id);
+    if (add && typeof add === "object") { const latest = notes.get(id); if (latest) await putNote({ ...latest, ...add, id }) }
+  } catch (e) { console.warn("pairAI failed", e); if (loud) toast(e.message || "Couldn't explain that one.") }
+  finally { busyA.delete(id); render() }
+}
+
+/* ---------- explaining ideas ---------- */
+const key = () => (ls.get("ip-key") || "").trim();
+const FORMAT = `Reply in exactly this format, nothing else:
+TITLE: a 3 to 7 word name for the idea
+IDEA: what the idea actually is, in two or three plain sentences
+WHY: who it's for or why it might matter, in one sentence
+STEP: one small first step I could take this week`;
+const explainPrompt = (n, fmt = FORMAT) => `Here's a voice note I recorded while walking, transcribed by my phone, so there may be filler words and mis-heard words. Explain the idea back to me plainly. Don't add ideas I didn't have and don't hype it.
+
+${fmt}
+
+Voice note:
+"""${n.raw.slice(0, 15000)}"""`;
+function parseAnswer(t){
+  const grab = k => (t.match(new RegExp("^[\\s*#]*" + k + "[\\s*]*:[\\s*]*([\\s\\S]+?)\\s*(?=^[\\s*#]*(?:TITLE|IDEA|WHY|STEP)[\\s*]*:|(?![\\s\\S]))", "im")) || [])[1]?.replace(/\*\*/g, "").trim() || "";
+  const out = { title: grab("TITLE").slice(0, 90), idea: grab("IDEA").slice(0, 800), why: grab("WHY").slice(0, 300), next: grab("STEP").slice(0, 300) };
+  if (!out.title && !out.idea) out.idea = t.trim().slice(0, 1200);
+  return out;
+}
+const SCHEMA = { type: "object", additionalProperties: false, required: ["title", "idea", "why", "next"],
+  properties: { title: { type: "string" }, idea: { type: "string" }, why: { type: "string" }, next: { type: "string" } } };
+async function explainWithClaude(n){
+  if (!navigator.onLine) throw new Error("No signal. Tap Explain again later.");
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": key(), "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true", "anthropic-beta": "server-side-fallback-2026-07-01" },
+    body: JSON.stringify({ model: "claude-opus-5-5", max_tokens: 4000, fallbacks: "default",
+      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+      messages: [{ role: "user", content: explainPrompt(n, "Fill in: title (3 to 7 words), idea (what the idea actually is, two or three plain sentences), why (who it's for or why it might matter, one sentence), next (one small first step for this week).") }] })
+  });
+  const data = await res.json().catch(() => null);
+  if (res.status === 401) throw new Error("Claude rejected the API key. Check it in Settings.");
+  if (!res.ok) throw new Error(/credit/i.test(data?.error?.message || "") ? "Your Anthropic account is out of credit." : "Couldn't reach Claude (" + res.status + ").");
+  if (data.stop_reason === "refusal") throw new Error("Claude declined to explain this one.");
+  const r = JSON.parse(data.content.find(b => b.type === "text")?.text || "{}");
+  return { title: String(r.title || "").slice(0, 90), idea: String(r.idea || "").slice(0, 800), why: String(r.why || "").slice(0, 300), next: String(r.next || "").slice(0, 300) };
+}
+async function explainInApp(n){
+  const p = explainPrompt(n);
+  try { await navigator.clipboard.writeText(p) } catch {}
+  const a = document.createElement("a"); a.href = "https://claude.ai/new?q=" + encodeURIComponent(p); a.target = "_blank"; a.rel = "noopener"; a.click();
+  await putNote({ ...n, asked: true });
+  toast("In Claude, copy its answer, then come back and tap “Paste Claude's answer”.");
+}
+let pasting = null;
+async function pasteAnswer(n){
+  let t = "";
+  try { t = await navigator.clipboard.readText() } catch {}
+  if (/^[\s*#]*(TITLE|IDEA)[\s*]*:/im.test(t) && !t.includes('"""')) return savePasted(n, t);
+  pasting = n.id; $("pText").value = ""; $("paste").hidden = false; $("pText").focus();
+}
+async function savePasted(n, t){
+  const latest = notes.get(n.id); if (!latest || !t.trim()) return;
+  await putNote({ ...latest, ...parseAnswer(t), asked: false });
+  toast("Explanation saved.");
+}
+let tq = Promise.resolve();
+const queueT = id => tq = tq.then(() => transcribe(id)).catch(() => {});
+function sweepT(){ for (const n of sorted().filter(n => n.hasAudio && !n.raw && (!n.terr || /signal/.test(n.terr))).slice(0, 10).reverse()) queueT(n.id) }
+addEventListener("online", sweepT);
+
+/* ---------- recording ---------- */
+let recording = false, mediaRec = null, stream = null, chunks = [], t0 = 0, tick = null, wake = null, discard = false;
+function setMic(on){
+  $("mic").classList.toggle("on", on);
+  $("pg-record").classList.toggle("rec", on);
+  $("micIcon").toggleAttribute("hidden", on); $("stopIcon").toggleAttribute("hidden", !on);
+  $("mic").setAttribute("aria-label", on ? "Stop and save" : "Record an idea");
+  $("lbl").textContent = on ? `${clock((Date.now() - t0) / 1000)} · tap to save` : "Tap to record";
+  $("cancel").hidden = !on;
+}
+async function start(){
+  if (!canRecord) { toast("This browser can't record audio. Try Safari or Chrome."); return }
+  recording = true; discard = false; t0 = Date.now(); setMic(true); $("status").textContent = "";
+  tick = setInterval(() => recording && setMic(true), 500);
+  navigator.wakeLock?.request("screen").then(w => wake = w).catch(() => {});
+  if (!ls.get("ip-model")) callW({ type: "load" }).catch(() => {});
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (!recording) { stream.getTracks().forEach(t => t.stop()); return }
+    const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find(t => MediaRecorder.isTypeSupported?.(t));
+    mediaRec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    chunks = [];
+    mediaRec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    mediaRec.start(1000);
+  } catch {
+    recording = false; clearInterval(tick); setMic(false);
+    toast(isIOS ? "Mic blocked. iPhone Settings › Apps › Safari › Microphone › Allow, then reopen." : "Mic blocked. Allow the microphone for this site in your browser settings.");
+  }
+}
+function stop(){
+  return new Promise(res => {
+    recording = false; clearInterval(tick); setMic(false);
+    wake?.release().catch(() => {}); wake = null;
+    const mr = mediaRec; mediaRec = null;
+    const finish = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; res(chunks.length ? new Blob(chunks, { type: mr?.mimeType || "audio/mp4" }) : null) };
+    if (!mr || mr.state === "inactive") return finish();
+    mr.onstop = finish; mr.stop();
+  });
+}
+$("mic").addEventListener("click", async () => {
+  if (!recording) return start();
+  const dur = Math.round((Date.now() - t0) / 1000);
+  const blob = await stop();
+  if (!blob) { toast("Nothing was recorded. Try again."); return }
+  const id = "n-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const topic = $("to").value || UNSORTED; ls.set("ip-lastniche", topic);
+  try { await op("audio", "readwrite", s => s.put(blob, id)) } catch { toast("Couldn't store that recording. Phone storage full?"); return }
+  await putNote({ id, topic, raw: "", title: "", idea: "", next: "", created: Date.now(), hasAudio: true, dur, terr: "" });
+  toast(`Saved to ${topic}.`, () => delNote(id));
+  queueT(id);
+});
+$("cancel").addEventListener("click", async () => { await stop(); toast("Discarded.") });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && recording && !wake) navigator.wakeLock?.request("screen").then(w => wake = w).catch(() => {}) });
+
+/* ---------- listening back ---------- */
+let player = null, playingId = null;
+function stopPlayer(){ if (player) { player.pause(); URL.revokeObjectURL(player.src) } player = null; playingId = null; updPlay() }
+function updPlay(){
+  for (const b of document.querySelectorAll('[data-act="play"]')) {
+    const id = b.closest(".card")?.dataset.id, n = notes.get(id); if (!n) continue;
+    const mine = id === playingId && player, playing = mine && !player.paused;
+    const total = n.dur || (mine && isFinite(player.duration) ? player.duration : 0);
+    b.innerHTML = (playing ? PAUSE : PLAY) + `<span>${playing ? "Pause" : "Play"}${mine && player.currentTime > 0 ? " · " + clock(player.currentTime) + (total ? " / " + clock(total) : "") : total ? " · " + clock(total) : ""}</span>`;
+  }
+}
+async function togglePlay(id){
+  if (playingId === id && player) { player.paused ? player.play().catch(() => {}) : player.pause(); return }
+  stopPlayer();
+  const blob = await getAudio(id); if (!blob) { toast("That recording is missing."); return }
+  player = new Audio(URL.createObjectURL(blob)); playingId = id;
+  player.ontimeupdate = player.onplay = player.onpause = updPlay;
+  player.onended = () => { player.currentTime = 0; updPlay() };
+  player.play().catch(() => toast("Couldn't play that recording."));
+  updPlay();
+}
+async function shareAudio(n){
+  const blob = await getAudio(n.id); if (!blob) { toast("That recording is missing."); return }
+  const ext = /mp4|m4a|aac/.test(blob.type) ? "m4a" : /webm/.test(blob.type) ? "webm" : "audio";
+  const words = (n.title || n.raw || "Voice note").split(/\s+/).slice(0, 6).join(" ").replace(/[^\w\- ']+/g, "").trim() || "Voice note";
+  const name = `${words} ${new Date(n.created).toLocaleDateString("en-CA")}.${ext}`;
+  const file = new File([blob], name, { type: blob.type || "audio/mp4" });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return } catch (e) { if (e.name === "AbortError") return } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+/* ---------- card actions ---------- */
+let editing = null;
+$("list").addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b || b.tagName === "SELECT") return;
+  const id = b.closest(".card").dataset.id, n = notes.get(id); if (!n) return;
+  const act = b.dataset.act;
+  if (act === "play") togglePlay(id);
+  if (act === "share") shareAudio(n);
+  if (act === "trans") queueT(id);
+  if (act === "explain") key() ? runAI(id, true) : explainInApp(n);
+  if (act === "paste") pasteAnswer(n);
+  if (act === "edit") { editing = id; $("eRaw").value = n.idea || n.raw || ""; $("edit").hidden = false }
+  if (act === "del") {
+    if (playingId === id) stopPlayer();
+    const blob = n.hasAudio ? await getAudio(id) : null;
+    await delNote(id);
+    toast("Deleted.", async () => { if (blob) await op("audio", "readwrite", s => s.put(blob, id)).catch(() => {}); putNote(n) });
+  }
+});
+$("list").addEventListener("change", e => {
+  if (e.target.dataset.act !== "move") return;
+  const n = notes.get(e.target.closest(".card").dataset.id);
+  if (n) { putNote({ ...n, topic: e.target.value }); toast(`Moved to ${e.target.value}.`) }
+});
+$("eform").addEventListener("submit", e => {
+  e.preventDefault(); $("edit").hidden = true;
+  const n = notes.get(editing); if (!n) return;
+  const v = $("eRaw").value.trim();
+  putNote(n.idea ? { ...n, idea: v } : { ...n, raw: v, terr: v ? "" : n.terr });
+});
+
+/* ---------- topics ---------- */
+$("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "newT") return ask("New topic", "A tab for one kind of idea, like Business, Music or YouTube.", "", addTopic);
+  cur = b.dataset.f; render();
+  b.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+});
+function addTopic(name){
+  name = name.trim().slice(0, 40); if (!name || name === "All") return;
+  const hit = topics.find(f => f.toLowerCase() === name.toLowerCase());
+  if (!hit) setTopics([...topics, name]);
+  cur = hit || name; render();
+}
+function renderNM(){
+  const own = topics.filter(f => f !== UNSORTED);
+  $("nlist").innerHTML = own.length ? own.map(f => `<div class="nrow" data-n="${esc(f)}"><span>${esc(f)}</span><button type="button" data-na="ren">Rename</button><button type="button" data-na="del">Delete</button></div>`).join("") : `<p>No topics yet. Add your first below.</p>`;
+}
+$("manage").addEventListener("click", () => { renderNM(); $("nnew").value = ""; $("nm").hidden = false });
+$("nform").addEventListener("submit", e => { e.preventDefault(); const v = $("nnew").value; $("nnew").value = ""; addTopic(v); renderNM() });
+$("nlist").addEventListener("click", e => {
+  const b = e.target.closest("[data-na]"); if (!b) return;
+  const f = b.closest(".nrow").dataset.n, inside = sorted().filter(n => n.topic === f);
+  $("nm").hidden = true;
+  const back = () => { render(); renderNM(); $("nm").hidden = false };
+  if (b.dataset.na === "ren") ask(`Rename “${f}”`, "", f, async name => {
+    name = name.trim().slice(0, 40);
+    if (!name || name === f || name === "All" || topics.includes(name)) return back();
+    await setTopics(topics.map(x => x === f ? name : x));
+    for (const n of inside) await putNote({ ...n, topic: name });
+    if (cur === f) cur = name; back();
+  }, back);
+  else ask(`Delete “${f}”?`, inside.length ? `Its ${inside.length} note${inside.length > 1 ? "s" : ""} move to Unsorted. Nothing is lost.` : "It's empty.", null, async () => {
+    for (const n of inside) await putNote({ ...n, topic: UNSORTED });
+    await setTopics(topics.filter(x => x !== f)); if (cur === f) cur = "All"; back();
+  }, back);
+});
+$("q").addEventListener("input", render);
+
+/* ---------- settings, backup ---------- */
+document.addEventListener("click", e => {
+  if (e.target.closest('[data-open="set"]')) { showModelState(); $("key").value = key(); $("set").hidden = false }
+  const c = e.target.closest("[data-close]"); if (c) { const d = c.closest(".dlg"); d.hidden = true; if (d.id === "dlg") onNo?.() }
+});
+$("key").addEventListener("change", () => { ls.set("ip-key", $("key").value.trim()); render(); if (key()) toast("Key saved. New notes get explained automatically.") });
+$("pform").addEventListener("submit", e => { e.preventDefault(); $("paste").hidden = true; const n = notes.get(pasting); if (n) savePasted(n, $("pText").value) });
+$("dlModel").addEventListener("click", () => {
+  $("modelState").textContent = "Starting download…";
+  callW({ type: "load" }).then(() => { ls.set("ip-model", "1"); showModelState(); toast("Speech is ready, even offline.") })
+    .catch(err => $("modelState").textContent = "Download failed: " + err.message);
+});
+const toData = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b) });
+$("exp").addEventListener("click", async () => {
+  toast("Packing up your notes and recordings…");
+  const out = [];
+  for (const n of sorted()) { const a = n.hasAudio ? await getAudio(n.id) : null; out.push(a ? { ...n, audio: await toData(a) } : n) }
+  const blob = new Blob([JSON.stringify({ app: "idea-pocket", v: 4, topics, notes: out })], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `ideas-backup-${new Date().toLocaleDateString("en-CA")}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+$("imp").addEventListener("click", () => $("impFile").click());
+$("impFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); if (d.app !== "idea-pocket") throw 0;
+    let added = 0;
+    for (const raw of d.notes || []) {
+      if (!raw?.id || notes.has(raw.id)) continue;
+      const { audio, folder, niche, ...n } = raw;
+      let has = false;
+      if (typeof audio === "string" && audio.startsWith("data:audio")) { try { const b = await (await fetch(audio)).blob(); await op("audio", "readwrite", s => s.put(b, n.id)); has = true } catch {} }
+      await putNote({ ...n, topic: n.topic || niche || (folder === "Inbox" ? UNSORTED : folder) || UNSORTED, hasAudio: has }); added++;
+    }
+    await setTopics([...new Set([...topics, ...(d.topics || d.niches || d.folders || []).map(String).map(x => x === "Inbox" ? UNSORTED : x)])]);
+    toast(`Restored ${added} note${added === 1 ? "" : "s"}.`);
+  } catch { toast("That isn't an Idea Pocket backup.") }
+});
+
+/* ---------- small dialog + toast ---------- */
+let onYes = null, onNo = null;
+function ask(title, text, value, yes, no){
+  $("dtitle").textContent = title; $("dtext").textContent = text; $("dtext").hidden = !text;
+  $("dinput").hidden = value === null; $("dinput").value = value || "";
+  onYes = yes; onNo = no; $("dlg").hidden = false; (value === null ? $("dyes") : $("dinput")).focus();
+}
+$("dform").addEventListener("submit", e => { e.preventDefault(); $("dlg").hidden = true; onYes?.($("dinput").value) });
+let tt, undoFn;
+function toast(msg, undo){
+  $("tmsg").textContent = msg; undoFn = undo; $("tact").hidden = !undo; $("toast").hidden = false;
+  clearTimeout(tt); tt = setTimeout(() => $("toast").hidden = true, undo ? 5000 : 3000);
+}
+$("tact").addEventListener("click", () => { undoFn?.(); $("toast").hidden = true });
+
+/* ---------- start ---------- */
+route();
+(async () => {
+  try {
+    idb = await openDB();
+    const [list, f] = await Promise.all([op("notes", "readonly", s => s.getAll()), op("meta", "readonly", s => s.get("folders"))]);
+    let migrate = false;
+    notes = new Map((list || []).map(n => {
+      if (n.topic === undefined) { migrate = true; const { niche, folder, ...rest } = n; n = { ...rest, topic: niche || (folder && folder !== "Inbox" ? folder : UNSORTED) } }
+      return [n.id, n];
+    }));
+    if (Array.isArray(f) && f.length) topics = [UNSORTED, ...f.filter(x => x !== "Inbox" && x !== UNSORTED)];
+    if (migrate) await op("notes", "readwrite", s => { for (const n of notes.values()) s.put(n) });
+  } catch { toast("This browser won't let the app store data. Private mode?") }
+  render(); sweepT();
+  navigator.storage?.persist?.().catch(() => {});
+})();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>

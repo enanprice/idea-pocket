@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
-    "build:pages": "tsc --noEmit && BASE=/idea-pocket/app/ vite build --outDir ../app --emptyOutDir",
+    "build:pages": "tsc --noEmit && BASE=/idea-pocket/ vite build --outDir .pages --emptyOutDir && node scripts/publish-pages.mjs",
     "preview": "vite preview --host",
     "test": "vitest run"
   },

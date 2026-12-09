@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-// BASE is the folder the app is served from: "/" on Vercel, "/idea-pocket/app/" for the GitHub Pages test copy.
+// BASE is the folder the app is served from: "/" on Vercel, "/idea-pocket/" on GitHub Pages.
 const base = process.env.BASE || "/";
 
 export default defineConfig({
@@ -29,7 +29,7 @@ export default defineConfig({
           { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       },
-      workbox: { navigateFallbackDenylist: [/\/api\//, /web-demo/], globIgnores: ["**/web-demo.html", "**/webDemo-*"] } // the 3D demo is not part of the offline app
+      workbox: { navigateFallbackDenylist: [/\/api\//, /web-demo/, /\/old\//, /\/app\//], globIgnores: ["**/web-demo.html", "**/webDemo-*"] } // the 3D demo is not part of the offline app
     })
   ]
 });

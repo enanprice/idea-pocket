@@ -44,6 +44,7 @@ export default function App() {
         {tab === "review" && <Placeholder title="Review" step={5} text="Ideas due a decision: do, park or kill." />}
         {tab === "settings" && <Placeholder title="Settings" step={2} text="Sign-in, sync, privacy and export.">
           <a className="demo-link" href={import.meta.env.BASE_URL + "web-demo.html"}>See the Cosmic Web demo with made-up ideas</a>
+          <a className="demo-link" href={import.meta.env.BASE_URL + "old/"}>Open the old Idea Pocket (your earlier notes)</a>
         </Placeholder>}
       </main>
       <nav className="tabs" aria-label="Screens">
