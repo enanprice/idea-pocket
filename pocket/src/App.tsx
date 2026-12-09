@@ -1,6 +1,7 @@
 // The app shell: five screens and a bottom bar. No router, just a remembered tab.
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { WebData } from "./web/types";
+import RecordScreen from "./RecordScreen";
 
 // The 3D web is big (it brings a 3D engine), so it only loads the first time you open its tab.
 const CosmicWeb = lazy(() => import("./web/CosmicWeb"));
@@ -38,7 +39,7 @@ export default function App() {
       )}
       <main className="screen" hidden={tab === "web"}>
         {!online && <p className="offline">No signal. Everything still works on this phone.</p>}
-        {tab === "record" && <Placeholder title="Record" step={1} text="The big record button goes here." />}
+        {tab === "record" && <RecordScreen />}
         {tab === "library" && <Placeholder title="Library" step={4} text="All your ideas, searchable, even offline." />}
         {tab === "review" && <Placeholder title="Review" step={5} text="Ideas due a decision: do, park or kill." />}
         {tab === "settings" && <Placeholder title="Settings" step={2} text="Sign-in, sync, privacy and export.">

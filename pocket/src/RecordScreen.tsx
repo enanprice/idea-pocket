@@ -1,0 +1,136 @@
+// The Record screen: one big button. Tap to start, tap again to save to this phone. Works with no signal.
+import { useEffect, useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { addTopic, db, deleteNote, recoverDrafts, saveRecording, type Note } from "./db";
+import { MAX_MS, micErrorMessage, VoiceRecorder, WARN_MS } from "./recorder";
+
+type Phase = "idle" | "starting" | "recording" | "saving";
+const clock = (ms: number) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
+const LAST_TOPIC = "pocket-last-topic";
+
+export default function RecordScreen() {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [ms, setMs] = useState(0);
+  const [level, setLevel] = useState(0);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState<Note | null>(null);
+  const [rescued, setRescued] = useState(0);
+  const [topicId, setTopicId] = useState<string | null>(() => localStorage.getItem(LAST_TOPIC) || null);
+  const rec = useRef<VoiceRecorder | null>(null);
+  const finishing = useRef(false);
+
+  const topics = useLiveQuery(() => db.topics.orderBy("name").toArray(), [], []);
+  const count = useLiveQuery(() => db.notes.count(), [], 0);
+  const topicName = (id: string | null) => (id && topics.find(t => t.id === id)?.name) || "Unsorted";
+
+  // On open: rescue any recording that was cut off last time.
+  useEffect(() => { recoverDrafts(db).then(n => n.length && setRescued(n.length)).catch(() => {}) }, []);
+  // A topic that's been deleted falls back to Unsorted.
+  useEffect(() => { if (topicId && topics.length && !topics.some(t => t.id === topicId)) setTopicId(null) }, [topics, topicId]);
+  useEffect(() => { topicId ? localStorage.setItem(LAST_TOPIC, topicId) : localStorage.removeItem(LAST_TOPIC) }, [topicId]);
+
+  const finish = async () => {
+    const r = rec.current; if (!r || finishing.current) return;
+    finishing.current = true; setPhase("saving");
+    try {
+      const f = await r.stop();
+      const note = await saveRecording(db, { ...f, topicId });
+      setSaved(note);
+      // Ask the phone not to clear Pocket's storage when space runs low. Safari may say no; it's still saved.
+      navigator.storage?.persist?.().catch(() => {});
+    } catch (e) {
+      setError("Couldn't save that one: " + ((e as Error)?.message || e) + ". If the app is reopened, Pocket will try to rescue it.");
+    } finally { rec.current = null; finishing.current = false; setPhase("idle"); setLevel(0) }
+  };
+
+  const start = async () => {
+    setError(""); setSaved(null); setRescued(0); setMs(0); setPhase("starting");
+    const r = new VoiceRecorder(db, topicId, { onTick: setMs, onLevel: setLevel, onLimit: () => finish() });
+    try { await r.start(); rec.current = r; setPhase("recording") }
+    catch (e) { setError(micErrorMessage(e)); setPhase("idle"); await r.cancel().catch(() => {}) }
+  };
+
+  const cancel = async () => { const r = rec.current; rec.current = null; await r?.cancel(); setPhase("idle"); setLevel(0); setMs(0) };
+
+  // iPhones cut the mic when you leave the app, so save what you've got the moment that happens.
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === "hidden" && rec.current) finish() };
+    document.addEventListener("visibilitychange", onHide); addEventListener("pagehide", onHide);
+    return () => { document.removeEventListener("visibilitychange", onHide); removeEventListener("pagehide", onHide) };
+  });
+
+  const onTopic = async (v: string) => {
+    if (v !== "__new") { setTopicId(v || null); return }
+    const name = prompt("Name the new topic (e.g. Business, Music)")?.trim();
+    if (name) setTopicId((await addTopic(db, name)).id);
+  };
+
+  const recording = phase === "recording", busy = phase === "starting" || phase === "saving";
+  const left = MAX_MS - ms;
+  const label = phase === "starting" ? "Starting…" : phase === "saving" ? "Saving…"
+    : recording ? (ms >= WARN_MS ? `${clock(ms)} · ${Math.ceil(left / 1000)}s left` : `${clock(ms)} · tap to save`) : "Tap to record";
+
+  return (
+    <section className="rec">
+      <div className="rec-main">
+        <button
+          className={"rec-btn" + (recording ? " on" : "")}
+          style={{ ["--lvl" as string]: level.toFixed(3) }}
+          onClick={recording ? finish : start}
+          disabled={busy}
+          aria-label={recording ? "Stop and save" : "Record an idea"}
+        >
+          {recording
+            ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
+            : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>}
+        </button>
+        <p className={"rec-label" + (recording && ms >= WARN_MS ? " warn" : "")} aria-live="polite">{label}</p>
+        {recording && <button className="rec-cancel" onClick={cancel}>Cancel this one</button>}
+
+        <label className="rec-topic">
+          <span>Topic</span>
+          <select value={topicId || ""} onChange={e => onTopic(e.target.value)} disabled={busy || recording}>
+            <option value="">Unsorted</option>
+            {topics.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            <option value="__new">+ New topic…</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="rec-foot">
+        {error && <p className="rec-error" role="alert">{error}</p>}
+        {rescued > 0 && <p className="rec-rescued">Rescued {rescued} recording{rescued > 1 ? "s" : ""} that got cut off last time. {rescued > 1 ? "They're" : "It's"} saved.</p>}
+        {saved && !recording && <SavedCard note={saved} topic={topicName(saved.topicId)} onUndo={async () => { await deleteNote(db, saved.id); setSaved(null) }} />}
+        <p className="rec-count">{count === 0 ? "No ideas yet." : `${count} idea${count > 1 ? "s" : ""} saved on this phone`}</p>
+      </div>
+    </section>
+  );
+}
+
+// "Saved on this phone", with a play button so you can check it really kept your voice.
+function SavedCard({ note, topic, onUndo }: { note: Note; topic: string; onUndo: () => void }) {
+  const [playing, setPlaying] = useState(false);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => { audio.current?.pause(); if (audio.current?.src) URL.revokeObjectURL(audio.current.src) }, []);
+  const toggle = async () => {
+    if (playing) { audio.current?.pause(); return }
+    if (!audio.current) {
+      const row = await db.audio.get(note.id); if (!row) return;
+      const a = new Audio(URL.createObjectURL(row.blob));
+      a.onended = a.onpause = () => setPlaying(false); a.onplay = () => setPlaying(true);
+      audio.current = a;
+    }
+    audio.current.currentTime = audio.current.ended ? 0 : audio.current.currentTime;
+    await audio.current.play().catch(() => setPlaying(false));
+  };
+  return (
+    <div className="saved" role="status">
+      <p className="saved-head"><span className="tick" aria-hidden="true">✓</span> Saved on this phone</p>
+      <p className="saved-meta">{clock(note.durationMs)} · {topic} · not uploaded yet</p>
+      <div className="saved-row">
+        <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>
+        <button className="undo" onClick={onUndo}>Undo</button>
+      </div>
+    </div>
+  );
+}

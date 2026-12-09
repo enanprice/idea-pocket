@@ -27,3 +27,30 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .web-tab { position: fixed; left: 0; right: 0; top: 0; bottom: var(--tabs); --cw-bottom: 0px; }
 .web-loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); background: #05070a; }
 .demo-link { display: inline-block; margin-top: 18px; min-height: 44px; padding: 10px 0; color: var(--spark); font-weight: 600; }
+
+/* ---- Record ---- */
+.rec { min-height: calc(100dvh - var(--tabs) - max(20px, env(safe-area-inset-top)) - 24px); display: grid; grid-template-rows: 1fr auto; gap: 16px; }
+.rec-main { display: grid; justify-items: center; align-content: center; gap: 14px; text-align: center; }
+.rec-btn { --lvl: 0; position: relative; width: min(62vw, 240px); aspect-ratio: 1; border-radius: 50%; border: 0; background: var(--green); color: #0d1110; display: grid; place-items: center; touch-action: manipulation; box-shadow: 0 0 0 calc(6px + var(--lvl) * 30px) #5fd39a26, 0 12px 30px #0008; transition: box-shadow .08s linear, background .2s; }
+.rec-btn svg { width: 38%; height: 38%; }
+.rec-btn.on { background: var(--red); color: #fff; box-shadow: 0 0 0 calc(6px + var(--lvl) * 30px) #ff6b5e33, 0 12px 30px #0008; }
+.rec-btn:disabled { opacity: .7; }
+.rec-label { margin: 6px 0 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.rec-label.warn { color: var(--spark); }
+.rec-cancel { border: 0; background: none; color: var(--muted); text-decoration: underline; min-height: 44px; font-size: 15px; }
+.rec-topic { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 15px; }
+.rec-topic select { min-height: 44px; max-width: 60vw; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 16px; }
+.rec-foot { display: grid; gap: 10px; align-content: end; min-height: 200px; } /* fixed room, so the button never jumps when "Saved" appears */
+.rec-count { margin: 0; text-align: center; color: var(--muted); font-size: 14px; }
+.rec-error { margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid #ff6b5e66; background: #ff6b5e14; font-size: 15px; }
+.rec-rescued { margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid #ffcf3355; background: #ffcf3312; font-size: 15px; }
+.saved { padding: 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); display: grid; gap: 4px; animation: pop .25s ease both; }
+.saved-head { margin: 0; font-weight: 700; font-size: 17px; }
+.saved-head .tick { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; background: var(--green); color: #0d1110; font-size: 13px; }
+.saved-meta { margin: 0 0 6px; color: var(--muted); font-size: 14px; }
+.saved-row { display: flex; gap: 8px; }
+.saved-row button { min-height: 44px; padding: 0 16px; border-radius: 999px; font-weight: 650; font-size: 15px; }
+.saved-row .play { border: 0; background: var(--ink); color: var(--bg); }
+.saved-row .undo { border: 1px solid var(--line); background: none; }
+@keyframes pop { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .saved { animation: none } .rec-btn { transition: none } }
