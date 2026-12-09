@@ -1,0 +1,30 @@
+# Builds Pocket on GitHub's servers and publishes it to the repo root (where GitHub Pages serves it).
+# Runs on every change to the app's source, or by hand from the Actions tab.
+name: Build Pocket
+on:
+  push:
+    branches: [main]
+    paths: ["pocket/**", ".github/workflows/build-pocket.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pocket/package-lock.json
+      - run: npm ci
+        working-directory: pocket
+      - run: npm run build:pages
+        working-directory: pocket
+      - name: Commit the built app
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Publish built app" && git push
