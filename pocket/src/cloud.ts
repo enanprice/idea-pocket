@@ -30,7 +30,7 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
   };
 }
 
-// Sign-in with a code sent by email. (Magic links open Safari, not the Home Screen app, so they don't work for Pocket.)
+// Sign-in by email. See verifyLink below for why the person pastes the link instead of tapping it.
 export async function sendCode(email: string) {
   if (!supabase) throw new Error("Cloud backup isn't set up yet.");
   must(await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } }));
@@ -38,6 +38,23 @@ export async function sendCode(email: string) {
 export async function verifyCode(email: string, code: string) {
   if (!supabase) throw new Error("Cloud backup isn't set up yet.");
   must(await supabase.auth.verifyOtp({ email: email.trim(), token: code.replace(/\s/g, ""), type: "email" }));
+}
+// Supabase's free plan can't put a code in the email, only a sign-in link. Tapping that link opens Safari, not the
+// Home Screen app, so instead the person copies the link from the email and pastes it into Pocket. The link carries a
+// one-time token; we verify it here, inside the app, so the session lands where Pocket can use it.
+export function tokenFromLink(pasted: string): { tokenHash: string; type: "email" | "magiclink" | "signup" } | null {
+  const text = pasted.trim();
+  const m = text.match(/[?&#]token(?:_hash)?=([^&#\s]+)/);
+  if (!m) return null;
+  const t = text.match(/[?&#]type=([a-z]+)/)?.[1];
+  const type = t === "signup" || t === "magiclink" ? t : "email";
+  return { tokenHash: decodeURIComponent(m[1]), type };
+}
+export async function verifyLink(pasted: string) {
+  if (!supabase) throw new Error("Cloud backup isn't set up yet.");
+  const parsed = tokenFromLink(pasted);
+  if (!parsed) throw new Error("That doesn't look like the sign-in link from the email. Copy the whole link and paste it here.");
+  must(await supabase.auth.verifyOtp({ token_hash: parsed.tokenHash, type: parsed.type }));
 }
 export async function signOut() { await supabase?.auth.signOut() }
 
