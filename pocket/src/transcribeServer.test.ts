@@ -1,0 +1,98 @@
+// Tests for the server function's decisions (supabase/functions/transcribe/core.ts), with fake services.
+import { describe, expect, it, vi } from "vitest";
+import { cleanTitle, handle, nextReset, wordsTitle, type Deps, type ServerNote } from "../supabase/functions/transcribe/core";
+
+const note = (p: Partial<ServerNote> = {}): ServerNote => ({ id: "n1", duration_ms: 20_000, size: 300_000, mime: "audio/mp4", audio_path: "u/n1.m4a", transcript: null, title: null, ...p });
+function deps(p: Partial<Deps> = {}) {
+  const used = { transcribe: 0, ai: 0 };
+  const d: Deps & { used: typeof used } = {
+    used, userId: "u", limits: { transcribe: 2, ai: 2 },
+    getNote: async id => (id === "n1" ? note() : null),
+    takeQuota: async (k, limit) => (used[k] < limit ? (used[k]++, true) : false),
+    refundQuota: async k => { used[k]-- },
+    downloadAudio: async () => new Blob(["x"]),
+    transcribe: vi.fn(async () => "  Sell the van and buy a boat  "),
+    makeTitle: vi.fn(async () => '"Swap the van for a boat."'),
+    save: vi.fn(async () => {}),
+    ...p
+  };
+  return d;
+}
+
+describe("transcribe server function", () => {
+  it("writes the note out, titles it, saves both, and counts one of each", async () => {
+    const d = deps();
+    const r = await handle({ id: "n1" }, d);
+    expect(r).toEqual({ status: 200, body: { transcript: "Sell the van and buy a boat", title: "Swap the van for a boat" } });
+    expect(d.save).toHaveBeenCalledWith("n1", "Sell the van and buy a boat", "Swap the van for a boat");
+    expect((d.transcribe as ReturnType<typeof vi.fn>).mock.calls[0][1]).toBe("note.m4a");
+    expect(d.used).toEqual({ transcribe: 1, ai: 1 });
+  });
+
+  it("refuses without sign-in, and can't see other people's notes", async () => {
+    expect((await handle({ id: "n1" }, deps({ userId: null }))).status).toBe(401);
+    expect((await handle({ id: "someone-elses" }, deps())).status).toBe(404);
+    expect((await handle({}, deps())).status).toBe(400);
+  });
+
+  it("refuses recordings over 3 minutes (or oversized files) before spending anything", async () => {
+    for (const n of [note({ duration_ms: 200_000 }), note({ size: 20_000_000 })]) {
+      const d = deps({ getNote: async () => n });
+      const r = await handle({ id: "n1" }, d);
+      expect(r.status).toBe(413); expect(r.body.permanent).toBe(true);
+      expect(d.used.transcribe).toBe(0);
+    }
+  });
+
+  it("stops at the daily limit and says when it resets", async () => {
+    const d = deps();
+    await handle({ id: "n1" }, d); await handle({ id: "n1" }, d);
+    const r = await handle({ id: "n1" }, d);
+    expect(r.status).toBe(429);
+    expect(r.body.retryAt).toBe(nextReset());
+    expect(d.transcribe).toHaveBeenCalledTimes(2);
+  });
+
+  it("a note already written out is returned free", async () => {
+    const d = deps({ getNote: async () => note({ transcript: "done", title: "Done" }) });
+    expect(await handle({ id: "n1" }, d)).toEqual({ status: 200, body: { transcript: "done", title: "Done" } });
+    expect(d.used).toEqual({ transcribe: 0, ai: 0 });
+  });
+
+  it("gives the allowance back when the transcription service fails", async () => {
+    const d = deps({ transcribe: async () => { throw new Error("OpenAI 503") } });
+    const r = await handle({ id: "n1" }, d);
+    expect(r.status).toBe(502); expect(String(r.body.error)).toMatch(/OpenAI 503/);
+    expect(d.used.transcribe).toBe(0);
+    expect(d.save).not.toHaveBeenCalled();
+  });
+
+  it("if Claude fails or the AI limit is hit, the first words become the title", async () => {
+    const d1 = deps({ makeTitle: async () => { throw new Error("overloaded") } });
+    expect((await handle({ id: "n1" }, d1)).body.title).toBe("Sell the van and buy a…");
+    expect(d1.used.ai).toBe(0);
+    const d2 = deps({ limits: { transcribe: 5, ai: 0 } });
+    expect((await handle({ id: "n1" }, d2)).body.title).toBe("Sell the van and buy a…");
+    expect(d2.makeTitle).not.toHaveBeenCalled();
+  });
+
+  it("silence becomes an empty transcript without asking Claude", async () => {
+    const d = deps({ transcribe: async () => "   " });
+    expect((await handle({ id: "n1" }, d)).body).toEqual({ transcript: "", title: "Nothing heard" });
+    expect(d.makeTitle).not.toHaveBeenCalled();
+  });
+
+  it("tidies titles", () => {
+    expect(cleanTitle("  'A  boat'  ")).toBe("A boat");
+    expect(cleanTitle("")).toBeNull();
+    expect(cleanTitle(3)).toBeNull();
+    expect(wordsTitle("one two")).toBe("One two");
+    expect(nextReset(Date.UTC(2026, 11, 9, 15))).toBe(Date.UTC(2026, 11, 10));
+  });
+
+  it("never prints what you said", async () => {
+    const spy = vi.spyOn(console, "log"), spyE = vi.spyOn(console, "error");
+    await handle({ id: "n1" }, deps());
+    expect([...spy.mock.calls, ...spyE.mock.calls].flat().join(" ")).not.toMatch(/van/);
+  });
+});

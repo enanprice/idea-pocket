@@ -26,8 +26,11 @@ export type Note = {
   nextTryAt?: number;  // don't retry before this (unless you tap Sync now)
   syncError?: string;  // why the last upload failed
   noLocalAudio?: boolean; // came down from the server; the audio is fetched when you play it
-  transcript?: string;
+  transcript?: string; // what you said, written out by the server (step 3)
   title?: string;
+  tAttempts?: number;  // failed transcription tries in a row
+  tNextTryAt?: number; // don't ask the server to write it out again before this
+  tError?: string;     // why the last transcription failed
 };
 export type Audio = { id: string; blob: Blob };
 export type Topic = { id: string; name: string; createdAt: number };

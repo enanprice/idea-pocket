@@ -119,7 +119,9 @@ function SavedCard({ note, topic, onUndo }: { note: Note; topic: string; onUndo:
   const [playing, setPlaying] = useState(false);
   const live = useLiveQuery(() => db.notes.get(note.id), [note.id]);
   const sync = useSyncState();
-  const where = live && live.status !== "local" ? "backed up ✓" : sync.configured && sync.signedIn ? (sync.running ? "uploading…" : "waiting to upload") : "only on this phone";
+  const where = !live || live.status === "local" ? (sync.configured && sync.signedIn ? (sync.running ? "uploading…" : "waiting to upload") : "only on this phone")
+    : live.status === "uploaded" ? (live.tError ? "backed up ✓ · will write it out later" : "backed up ✓ · writing it out…")
+    : "backed up ✓";
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => () => { audio.current?.pause(); if (audio.current?.src) URL.revokeObjectURL(audio.current.src) }, []);
   const toggle = async () => {
@@ -135,12 +137,19 @@ function SavedCard({ note, topic, onUndo }: { note: Note; topic: string; onUndo:
   };
   return (
     <div className="saved" role="status">
-      <p className="saved-head"><span className="tick" aria-hidden="true">✓</span> Saved on this phone</p>
+      {/* Once the server has written it out, the title takes the place of "Saved on this phone". */}
+      <p className="saved-head"><span className="tick" aria-hidden="true">✓</span> {live?.title || "Saved on this phone"}</p>
       <p className="saved-meta">{clock(note.durationMs)} · {topic} · {where}</p>
       <div className="saved-row">
         <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>
         <button className="undo" onClick={onUndo}>Undo</button>
       </div>
+      {live?.status === "transcribed" && (
+        <details className="said">
+          <summary>What you said</summary>
+          <p>{live.transcript || "Nothing heard."}</p>
+        </details>
+      )}
     </div>
   );
 }

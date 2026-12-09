@@ -2,12 +2,14 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addTopic, deleteNote, PocketDB, saveRecording } from "./db";
-import { backoffMs, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
+import { backoffMs, MAX_TRANSCRIBE_PER_SYNC, RemoteError, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
 
 // A pretend server that keeps everything in memory. `failUploads` makes audio uploads fail.
 class FakeServer implements Remote {
   files = new Map<string, number>(); notes = new Map<string, RemoteNote>(); topics = new Map<string, RemoteTopic>();
   failUploads: false | "network" | "refused" = false; failNoteSave = false; uploadCalls = 0;
+  // transcription: what the server function does. `tFail` makes it fail in one of the ways the real one can.
+  tFail: false | "network" | "limit" | "too-long" | "broken" = false; tCalls = 0;
   async uploadAudio(path: string, blob: Blob) {
     this.uploadCalls++;
     if (this.failUploads === "network") throw new TypeError("Load failed");
@@ -19,6 +21,16 @@ class FakeServer implements Remote {
   async deleteNotes(items: { id: string; path?: string }[]) { items.forEach(i => { this.notes.delete(i.id); if (i.path) this.files.delete(i.path) }) }
   async listNotes() { return [...this.notes.values()] }
   async listTopics() { return [...this.topics.values()] }
+  async transcribe(id: string) {
+    this.tCalls++;
+    if (this.tFail === "network") throw new RemoteError("Couldn't reach the server", 0);
+    if (this.tFail === "limit") throw new RemoteError("Today's limit of 30 transcriptions is used up.", 429, 86_400_000);
+    if (this.tFail === "too-long") throw new RemoteError("Too long to write out", 413, undefined, true);
+    if (this.tFail === "broken") throw new RemoteError("Transcription failed: OpenAI 500", 502);
+    const n = this.notes.get(id)!;
+    n.transcript = "I should build a pocket for ideas"; n.title = "Idea pocket";
+    return { transcript: n.transcript, title: n.title };
+  }
 }
 
 let d: PocketDB, server: FakeServer, n = 0;
@@ -33,7 +45,8 @@ describe("uploading", () => {
     expect(r).toMatchObject({ uploaded: 1, failed: 0 });
     expect(server.files.get(`user1/${note.id}.m4a`)).toBe(5);
     expect(server.notes.get(note.id)).toMatchObject({ audio_path: `user1/${note.id}.m4a`, duration_ms: 2000 });
-    expect(await d.notes.get(note.id)).toMatchObject({ status: "uploaded", remotePath: `user1/${note.id}.m4a` });
+    // "transcribed" because the same sync then has the server write it out (see below)
+    expect(await d.notes.get(note.id)).toMatchObject({ status: "transcribed", remotePath: `user1/${note.id}.m4a` });
     expect(await d.audio.get(note.id)).toBeTruthy(); // never deleted
   });
 
@@ -67,7 +80,7 @@ describe("uploading", () => {
     server.failUploads = false;
     await syncOnce(d, server, "u", { now: 31_000 });
     const after = await d.notes.get(note.id);
-    expect(after).toMatchObject({ status: "uploaded" });
+    expect(after!.status).not.toBe("local");
     expect(after!.syncError).toBeUndefined();
     expect(after!.attempts).toBeUndefined();
   });
@@ -105,6 +118,7 @@ describe("uploading", () => {
 
 describe("bringing notes down", () => {
   it("adds notes the server has and this phone doesn't, without downloading audio yet", async () => {
+    server.tFail = "broken"; // keep this test about pulling, not writing out
     server.notes.set("r1", { id: "r1", created_at: "2026-12-01T10:00:00.000Z", duration_ms: 5000, mime: "audio/mp4", size: 9, topic_id: null, audio_path: "u/r1.m4a", recovered: false, transcript: null, title: null });
     server.topics.set("t9", { id: "t9", name: "Travel", created_at: "2026-12-01T10:00:00.000Z" });
     const r = await syncOnce(d, server, "u");
@@ -133,6 +147,73 @@ describe("deleting", () => {
     await syncOnce(d, server, "u");
     expect(server.notes.size).toBe(0);
     expect(await d.deletions.count()).toBe(0);
+  });
+});
+
+describe("writing it out (transcription)", () => {
+  it("after uploading, the server writes the note out and the phone keeps the transcript and title", async () => {
+    const note = await record();
+    const r = await syncOnce(d, server, "u");
+    expect(r).toMatchObject({ uploaded: 1, transcribed: 1 });
+    expect(await d.notes.get(note.id)).toMatchObject({ status: "transcribed", transcript: "I should build a pocket for ideas", title: "Idea pocket" });
+    await syncOnce(d, server, "u");
+    expect(server.tCalls).toBe(1); // never asks twice
+  });
+
+  it("a failure waits and retries, and the note stays backed up meanwhile", async () => {
+    const note = await record(); server.tFail = "broken";
+    await syncOnce(d, server, "u", { now: 0 });
+    expect(await d.notes.get(note.id)).toMatchObject({ status: "uploaded", tAttempts: 1, tNextTryAt: 30_000, tError: expect.stringMatching(/OpenAI 500/) });
+    server.tFail = false;
+    expect(await syncOnce(d, server, "u", { now: 10_000 })).toMatchObject({ transcribed: 0 }); // too soon
+    expect(await syncOnce(d, server, "u", { now: 31_000 })).toMatchObject({ transcribed: 1 });
+    expect((await d.notes.get(note.id))!.tError).toBeUndefined();
+  });
+
+  it("hitting the daily limit holds every waiting note until it resets, after one try", async () => {
+    await record(1); await record(2); await record(3); server.tFail = "limit";
+    const r = await syncOnce(d, server, "u", { now: 0 });
+    expect(server.tCalls).toBe(1);
+    expect(r.limitUntil).toBe(86_400_000);
+    expect((await d.notes.toArray()).every(n => n.status === "uploaded" && n.tNextTryAt === 86_400_000)).toBe(true);
+    await syncOnce(d, server, "u", { now: 1000 });
+    expect(server.tCalls).toBe(1); // didn't keep knocking
+  });
+
+  it("a note the server can never write out (too long) isn't retried by itself", async () => {
+    const note = await record(); server.tFail = "too-long";
+    await syncOnce(d, server, "u", { now: 0 });
+    server.tFail = false;
+    await syncOnce(d, server, "u", { now: 7 * 86400e3 });
+    expect((await d.notes.get(note.id))!.status).toBe("uploaded");
+    await syncOnce(d, server, "u", { now: 7 * 86400e3, force: true }); // Sync now still tries
+    expect((await d.notes.get(note.id))!.status).toBe("transcribed");
+  });
+
+  it("no signal stops the transcription queue too", async () => {
+    await record(1); await record(2);
+    await syncOnce(d, server, "u"); // uploads + transcribes both
+    await d.notes.toCollection().modify({ status: "uploaded", transcript: undefined, title: undefined });
+    for (const n of server.notes.values()) { n.transcript = null; n.title = null }
+    server.tFail = "network"; server.tCalls = 0;
+    await syncOnce(d, server, "u");
+    expect(server.tCalls).toBe(1);
+  });
+
+  it("does at most a handful per sync so one sync never runs for ages", async () => {
+    for (let i = 0; i < MAX_TRANSCRIBE_PER_SYNC + 3; i++) await record(i);
+    expect(await syncOnce(d, server, "u")).toMatchObject({ transcribed: MAX_TRANSCRIBE_PER_SYNC });
+    expect(await syncOnce(d, server, "u")).toMatchObject({ transcribed: 3 });
+  });
+
+  it("picks up transcripts done elsewhere instead of paying for them again", async () => {
+    const note = await record();
+    server.tFail = "broken"; await syncOnce(d, server, "u", { now: 0 });
+    server.notes.get(note.id)!.transcript = "from the other phone"; server.notes.get(note.id)!.title = "Other phone";
+    server.tFail = false; server.tCalls = 0;
+    await syncOnce(d, server, "u", { now: 0 });
+    expect(server.tCalls).toBe(0);
+    expect(await d.notes.get(note.id)).toMatchObject({ status: "transcribed", title: "Other phone" });
   });
 });
 

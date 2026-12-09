@@ -5,6 +5,8 @@
 //  - Audio is never deleted from the phone by syncing.
 //  - A failed upload stays queued and is retried later: 30s, 1m, 2m, 4m… up to an hour. "Sync now" skips the wait.
 //  - Every step is safe to repeat. If the phone dies halfway, the next sync just does it again.
+//  - Once uploaded, the server writes the note out (transcript + title). That also retries with waits, stops for the day
+//    when the daily limit is hit, and gives up on a note only if the server says it never can (e.g. too long).
 //
 // It talks to the server only through `Remote`, so the tests can use a fake server.
 import type { Note, PocketDB } from "./db";
@@ -22,16 +24,26 @@ export interface Remote {
   deleteNotes(items: { id: string; path?: string }[]): Promise<void>;
   listNotes(): Promise<RemoteNote[]>;
   listTopics(): Promise<RemoteTopic[]>;
+  transcribe(id: string): Promise<{ transcript: string; title: string }>; // the server function; throws RemoteError
 }
 
-export type SyncResult = { uploaded: number; failed: number; skipped: number; pulled: number; deleted: number; error?: string };
+// An error from the server function, with its HTTP status. 0 = never reached it (no signal).
+export class RemoteError extends Error {
+  constructor(message: string, public status: number, public retryAt?: number, public permanent?: boolean) { super(message) }
+}
+
+export type SyncResult = {
+  uploaded: number; failed: number; skipped: number; pulled: number; deleted: number; error?: string;
+  transcribed: number; tFailed: number; tError?: string; limitUntil?: number;
+};
+export const MAX_TRANSCRIBE_PER_SYNC = 10;
 
 export const extFor = (mime: string) => (mime.includes("mp4") ? "m4a" : mime.includes("webm") ? "webm" : mime.includes("ogg") ? "ogg" : "bin");
 export const backoffMs = (attempts: number) => Math.min(60 * 60e3, 30e3 * 2 ** Math.max(0, attempts - 1));
 const iso = (ms: number) => new Date(ms).toISOString();
 const message = (e: unknown) => (e as { message?: string })?.message || String(e);
 // A network failure (no signal) rather than the server saying no. No point trying the rest of the queue.
-export const isNetworkError = (e: unknown) => e instanceof TypeError || /failed to fetch|load failed|network/i.test(message(e));
+export const isNetworkError = (e: unknown) => (e instanceof RemoteError ? e.status === 0 : e instanceof TypeError || /failed to fetch|load failed|network/i.test(message(e)));
 
 const toRemote = (n: Note, path: string): RemoteNote => ({
   id: n.id, created_at: iso(n.createdAt), duration_ms: Math.round(n.durationMs), mime: n.mime, size: n.size,
@@ -39,13 +51,13 @@ const toRemote = (n: Note, path: string): RemoteNote => ({
 });
 const fromRemote = (r: RemoteNote): Note => ({
   id: r.id, createdAt: Date.parse(r.created_at), durationMs: r.duration_ms, mime: r.mime, size: r.size, topicId: r.topic_id,
-  status: r.transcript ? "transcribed" : "uploaded", remotePath: r.audio_path, noLocalAudio: true,
-  ...(r.recovered ? { recovered: true } : {}), ...(r.transcript ? { transcript: r.transcript } : {}), ...(r.title ? { title: r.title } : {})
+  status: r.transcript !== null ? "transcribed" : "uploaded", remotePath: r.audio_path, noLocalAudio: true,
+  ...(r.recovered ? { recovered: true } : {}), ...(r.transcript !== null ? { transcript: r.transcript } : {}), ...(r.title ? { title: r.title } : {})
 });
 
 export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts: { force?: boolean; now?: number } = {}): Promise<SyncResult> {
   const now = opts.now ?? Date.now();
-  const res: SyncResult = { uploaded: 0, failed: 0, skipped: 0, pulled: 0, deleted: 0 };
+  const res: SyncResult = { uploaded: 0, failed: 0, skipped: 0, pulled: 0, deleted: 0, transcribed: 0, tFailed: 0 };
 
   // 1. Deletions first, so nothing you deleted comes back.
   const dels = await d.deletions.toArray();
@@ -86,9 +98,41 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
   const newTopics = (await remote.listTopics()).filter(t => !haveTopics.has(t.id));
   if (newTopics.length) await d.topics.bulkAdd(newTopics.map(t => ({ id: t.id, name: t.name, createdAt: Date.parse(t.created_at) })));
   const have = new Set((await d.notes.toCollection().primaryKeys()) as string[]);
-  const missing = (await remote.listNotes()).filter(r => !have.has(r.id) && !gone.has(r.id));
+  const serverNotes = await remote.listNotes();
+  const missing = serverNotes.filter(r => !have.has(r.id) && !gone.has(r.id));
   if (missing.length) await d.notes.bulkAdd(missing.map(fromRemote));
   res.pulled = missing.length;
+  // Notes this phone has that were written out elsewhere (another phone, or a reply this phone missed).
+  const written = new Map(serverNotes.filter(r => r.transcript !== null).map(r => [r.id, r]));
+  for (const n of await d.notes.where("status").equals("uploaded").toArray()) {
+    const r = written.get(n.id);
+    if (r) await d.notes.update(n.id, { status: "transcribed", transcript: r.transcript!, title: r.title ?? undefined, tAttempts: undefined, tNextTryAt: undefined, tError: undefined });
+  }
+
+  // 5. Ask the server to write out what was said, oldest first, a few per sync.
+  const unwritten = await d.notes.where("status").equals("uploaded").sortBy("createdAt");
+  for (const n of unwritten) {
+    if (res.transcribed + res.tFailed >= MAX_TRANSCRIBE_PER_SYNC) break;
+    if (!opts.force && n.tNextTryAt && n.tNextTryAt > now) continue;
+    try {
+      const r = await remote.transcribe(n.id);
+      await d.notes.update(n.id, { status: "transcribed", transcript: r.transcript, title: r.title, tAttempts: undefined, tNextTryAt: undefined, tError: undefined });
+      res.transcribed++;
+    } catch (e) {
+      const err = e instanceof RemoteError ? e : new RemoteError(message(e), -1);
+      res.tFailed++; res.tError = err.message;
+      if (err.status === 429) {
+        // Today's limit: everything waiting holds until it resets. Not counted as a failure of the note.
+        const until = err.retryAt ?? now + 60 * 60e3;
+        await d.notes.where("status").equals("uploaded").modify({ tNextTryAt: until, tError: err.message });
+        res.limitUntil = until;
+        break;
+      }
+      const tAttempts = (n.tAttempts || 0) + 1;
+      await d.notes.update(n.id, { tAttempts, tNextTryAt: err.permanent ? now + 365 * 86400e3 : now + backoffMs(tAttempts), tError: err.message });
+      if (isNetworkError(err)) break;
+    }
+  }
   return res;
 }
 

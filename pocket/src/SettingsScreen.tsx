@@ -16,6 +16,8 @@ export default function SettingsScreen() {
   const waiting = useLiveQuery(() => db.notes.where("status").equals("local").count(), [], 0);
   const failing = useLiveQuery(() => db.notes.where("status").equals("local").filter(n => !!n.syncError).first(), [], undefined);
   const total = useLiveQuery(() => db.notes.count(), [], 0);
+  const unwritten = useLiveQuery(() => db.notes.where("status").equals("uploaded").toArray(), [], []);
+  const tProblem = unwritten.find(n => n.tError)?.tError;
 
   return (
     <section className="settings">
@@ -32,6 +34,8 @@ export default function SettingsScreen() {
           <p className="status-line">
             {waiting === 0 ? <><span className="dot ok" /> Everything is backed up</> : <><span className="dot wait" /> {waiting} waiting to upload</>}
           </p>
+          {unwritten.length > 0 && <p className="status-line"><span className="dot wait" /> {unwritten.length} waiting to be written out</p>}
+          {tProblem && <p className="warn-box">Writing out: {tProblem.replace(/\.?$/, ".")} Pocket will try again{/limit/i.test(tProblem) ? " when the daily count resets (midnight UTC)" : ""}.</p>}
           {failing?.syncError && <p className="warn-box">Last upload problem: {failing.syncError}. Pocket will keep trying.</p>}
           {sync.lastError && !failing && <p className="warn-box">Last sync problem: {sync.lastError}</p>}
           <div className="row">
@@ -47,7 +51,8 @@ export default function SettingsScreen() {
 
       <div className="card">
         <h2>Privacy</h2>
-        <p className="muted">Your recordings and notes are stored on this phone and, once you sign in, in your own private Supabase project. Only your account can read them. Pocket never puts AI keys in the app. When transcription arrives, your audio is sent to the transcription service only to be written out, and Pocket's server does not log what you said.</p>
+        <p className="muted">Your recordings and notes are stored on this phone and, once you sign in, in your own private Supabase project. Only your account can read them. Pocket never puts AI keys in the app.</p>
+        <p className="muted">To write out what you said, Pocket's server sends the recording to OpenAI and the written-out words to Anthropic (Claude) for a title. Neither uses data sent through its API to train its models by default; each may keep it for a limited time for safety checks. Pocket's server doesn't log what you said. There's a daily cap (30 transcriptions, 50 AI calls) so nothing can run up a bill.</p>
       </div>
 
       <div className="card">

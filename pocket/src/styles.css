@@ -45,9 +45,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .rec-error { margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid #ff6b5e66; background: #ff6b5e14; font-size: 15px; }
 .rec-rescued { margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid #ffcf3355; background: #ffcf3312; font-size: 15px; }
 .saved { padding: 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); display: grid; gap: 4px; animation: pop .25s ease both; }
-.saved-head { margin: 0; font-weight: 700; font-size: 17px; }
-.saved-head .tick { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; background: var(--green); color: #0d1110; font-size: 13px; }
+.saved-head { margin: 0; font-weight: 700; font-size: 17px; line-height: 1.3; display: flex; align-items: flex-start; gap: 8px; }
+.saved-head .tick { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--green); color: #0d1110; font-size: 13px; }
 .saved-meta { margin: 0 0 6px; color: var(--muted); font-size: 14px; }
+.said { margin: 2px 0 0; }
+.said summary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: var(--green); font-weight: 650; font-size: 15px; cursor: pointer; list-style: none; }
+.said summary::-webkit-details-marker { display: none; }
+.said summary::after { content: "▾"; transition: transform .2s; }
+.said[open] summary::after { transform: rotate(180deg); }
+.said p { margin: 2px 0 0; max-height: 32vh; overflow: auto; font-size: 15px; line-height: 1.45; white-space: pre-wrap; }
 .saved-row { display: flex; gap: 8px; }
 .saved-row button { min-height: 44px; padding: 0 16px; border-radius: 999px; font-weight: 650; font-size: 15px; }
 .saved-row .play { border: 0; background: var(--ink); color: var(--bg); }

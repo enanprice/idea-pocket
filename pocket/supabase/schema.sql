@@ -42,3 +42,38 @@ create policy "own audio read" on storage.objects for select to authenticated us
 create policy "own audio add" on storage.objects for insert to authenticated with check (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "own audio change" on storage.objects for update to authenticated using (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "own audio delete" on storage.objects for delete to authenticated using (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Step 3: daily limits for transcription and AI, so a bug or a stolen sign-in can't run up a bill.
+-- Only the server function can change these counts (it uses the service key); you can read your own.
+create table if not exists public.usage (
+  user_id uuid not null references auth.users on delete cascade,
+  day date not null,
+  kind text not null,
+  count integer not null default 0,
+  primary key (user_id, day, kind)
+);
+alter table public.usage enable row level security;
+drop policy if exists "read own usage" on public.usage;
+create policy "read own usage" on public.usage for select to authenticated using (auth.uid() = user_id);
+
+-- Count one use for today (UTC). Returns false, and counts nothing, if the limit is already reached.
+create or replace function public.take_quota(p_user uuid, p_kind text, p_limit int) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  insert into public.usage as u (user_id, day, kind, count) values (p_user, (now() at time zone 'utc')::date, p_kind, 1)
+  on conflict (user_id, day, kind) do update set count = u.count + 1 where u.count < p_limit
+  returning u.count into n;
+  return n is not null and n <= p_limit;
+end $$;
+
+-- Give one back when the AI service failed, so outages don't eat the day's allowance.
+create or replace function public.refund_quota(p_user uuid, p_kind text) returns void
+language sql security definer set search_path = public as $$
+  update public.usage set count = greatest(count - 1, 0) where user_id = p_user and day = (now() at time zone 'utc')::date and kind = p_kind;
+$$;
+
+revoke all on function public.take_quota(uuid, text, int) from public, anon, authenticated;
+revoke all on function public.refund_quota(uuid, text) from public, anon, authenticated;
+grant execute on function public.take_quota(uuid, text, int) to service_role;
+grant execute on function public.refund_quota(uuid, text) to service_role;

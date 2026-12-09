@@ -1,0 +1,84 @@
+// What the "transcribe" server function decides, kept apart from Supabase, OpenAI and Claude so it can be tested.
+// index.ts plugs the real services in; src/transcribeServer.test.ts plugs in fakes.
+//
+// Order of checks: who you are → is it your note → is it already done → is it too long → have you hit today's limit
+// → turn speech into text → make a title → save both on the note.
+// Nothing here logs what you said.
+
+export const MAX_MS = 180_000;        // the app stops recording at 3 minutes
+export const GRACE_MS = 10_000;       // phones report lengths a little loosely
+export const MAX_BYTES = 8_000_000;   // 3 minutes of phone audio is ~1-3 MB; this stops someone sending a long file
+
+export type ServerNote = { id: string; duration_ms: number; size: number; mime: string; audio_path: string; transcript: string | null; title: string | null };
+export type Kind = "transcribe" | "ai";
+
+export type Deps = {
+  userId: string | null;                                   // from the sign-in token; null = not signed in
+  limits: Record<Kind, number>;                            // per person, per day (UTC)
+  getNote(id: string): Promise<ServerNote | null>;         // only finds your own notes (row-level security)
+  takeQuota(kind: Kind, limit: number): Promise<boolean>;  // counts one use; false = today's limit is used up
+  refundQuota(kind: Kind): Promise<void>;                  // gives one back when the AI service failed
+  downloadAudio(path: string): Promise<Blob>;
+  transcribe(audio: Blob, filename: string): Promise<string>;
+  makeTitle(transcript: string): Promise<string | null>;
+  save(id: string, transcript: string, title: string): Promise<void>;
+};
+
+export type Reply = { status: number; body: Record<string, unknown> };
+
+export const extFor = (mime: string) => (mime.includes("mp4") ? "m4a" : mime.includes("webm") ? "webm" : mime.includes("ogg") ? "ogg" : mime.includes("wav") ? "wav" : "m4a");
+
+// Midnight UTC tonight, when the daily counts start again.
+export const nextReset = (now = Date.now()) => { const d = new Date(now); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) };
+
+// If Claude can't make a title (limit hit, outage), use the first few words.
+export function wordsTitle(text: string, n = 6) {
+  const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (!words.length) return "Nothing heard";
+  const t = words.slice(0, n).join(" ").replace(/[.,;:!?-]+$/, "");
+  return (t.charAt(0).toUpperCase() + t.slice(1) + (words.length > n ? "…" : "")).slice(0, 70);
+}
+
+// Tidy whatever comes back from Claude: one line, no wrapping quotes, not too long.
+export function cleanTitle(t: unknown): string | null {
+  if (typeof t !== "string") return null;
+  const s = t.replace(/\s+/g, " ").trim().replace(/^["'“‘]+|["'”’]+$/g, "").replace(/\.$/, "").trim();
+  return s ? s.slice(0, 70) : null;
+}
+
+// Error text that's safe to send back and to log: the service's own message, never the transcript.
+export const safeMessage = (e: unknown) => String((e as { message?: string })?.message || e).slice(0, 200);
+
+export async function handle(body: unknown, deps: Deps): Promise<Reply> {
+  if (!deps.userId) return { status: 401, body: { error: "Please sign in again." } };
+  const id = (body as { id?: unknown })?.id;
+  if (typeof id !== "string" || !id || id.length > 100) return { status: 400, body: { error: "Which note? (missing id)" } };
+
+  const note = await deps.getNote(id);
+  if (!note) return { status: 404, body: { error: "That note isn't on the server yet." } };
+  if (note.transcript !== null && note.title) return { status: 200, body: { transcript: note.transcript, title: note.title } }; // already done: free
+
+  if (note.duration_ms > MAX_MS + GRACE_MS || note.size > MAX_BYTES)
+    return { status: 413, body: { error: "Too long to write out (the limit is 3 minutes).", permanent: true } };
+
+  if (!(await deps.takeQuota("transcribe", deps.limits.transcribe)))
+    return { status: 429, body: { error: `Today's limit of ${deps.limits.transcribe} transcriptions is used up.`, retryAt: nextReset() } };
+
+  let transcript: string;
+  try {
+    const audio = await deps.downloadAudio(note.audio_path);
+    transcript = (await deps.transcribe(audio, `note.${extFor(note.mime)}`)).trim();
+  } catch (e) {
+    await deps.refundQuota("transcribe").catch(() => {});
+    return { status: 502, body: { error: "Transcription failed: " + safeMessage(e) } };
+  }
+
+  let title = wordsTitle(transcript);
+  if (transcript && (await deps.takeQuota("ai", deps.limits.ai))) {
+    try { title = cleanTitle(await deps.makeTitle(transcript)) || title }
+    catch { await deps.refundQuota("ai").catch(() => {}) } // keep the first-words title; the note is still useful
+  }
+
+  await deps.save(id, transcript, title);
+  return { status: 200, body: { transcript, title } };
+}

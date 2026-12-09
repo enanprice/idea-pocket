@@ -2,7 +2,7 @@
 // The two settings below are public by design: Supabase's row-level security rules (supabase/schema.sql)
 // are what stop anyone but you reading your notes. Real secrets (AI keys) never go in the app.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Remote, RemoteNote, RemoteTopic } from "./sync";
+import { RemoteError, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_KEY as string | undefined;
@@ -26,7 +26,16 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
       must(await sb.from("notes").delete().in("id", items.map(i => i.id)));
     },
     async listNotes() { return must(await sb.from("notes").select(NOTE_COLS).order("created_at").limit(5000)) as RemoteNote[] },
-    async listTopics() { return must(await sb.from("topics").select("id,name,created_at")) as RemoteTopic[] }
+    async listTopics() { return must(await sb.from("topics").select("id,name,created_at")) as RemoteTopic[] },
+    // Step 3: the server function (supabase/functions/transcribe) writes the note out and saves it on the server.
+    async transcribe(id) {
+      const { data, error } = await sb.functions.invoke("transcribe", { body: { id } });
+      if (!error) return data as { transcript: string; title: string };
+      const res = (error as { context?: unknown }).context;
+      if (!(res instanceof Response)) throw new RemoteError("Couldn't reach the server", 0); // no signal
+      const body = await res.json().catch(() => null) as { error?: string; message?: string; retryAt?: number; permanent?: boolean } | null;
+      throw new RemoteError(body?.error || body?.message || `Server said ${res.status}`, res.status, body?.retryAt, body?.permanent);
+    }
   };
 }
 
