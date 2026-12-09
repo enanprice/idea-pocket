@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db";
-import { sendCode, signOut, verifyLink } from "./cloud";
+import { sendCode, signOut, verifyCode } from "./cloud";
 import { requestSync, useSyncState } from "./syncManager";
 
 const ago = (t?: number) => {
@@ -69,18 +69,18 @@ function SignIn() {
 
   if (!sent) return (
     <form onSubmit={e => { e.preventDefault(); go(async () => { await sendCode(email); localStorage.setItem("pocket-email", email.trim()); setSent(true) }) }}>
-      <p className="muted">Sign in to back up your ideas. We'll email you a sign-in link: no password.</p>
+      <p className="muted">Sign in to back up your ideas. We'll email you a code: no password.</p>
       <input className="field" type="email" autoComplete="email" inputMode="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} required aria-label="Email" />
       {err && <p className="warn-box">{err}</p>}
-      <button className="btn primary" disabled={busy || !email.includes("@")}>{busy ? "Sending…" : "Email me a link"}</button>
+      <button className="btn primary" disabled={busy || !email.includes("@")}>{busy ? "Sending…" : "Email me a code"}</button>
     </form>
   );
   return (
-    <form onSubmit={e => { e.preventDefault(); go(() => verifyLink(code)) }}>
-      <p className="muted">We emailed a sign-in link to <b className="ink">{email}</b> (check spam if it's not there in a minute). <b className="ink">Don't tap it.</b> Press and hold the link, choose Copy Link, then paste it here.</p>
-      <input className="field" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Paste the link here" value={code} onChange={e => setCode(e.target.value)} aria-label="Sign-in link from the email" />
+    <form onSubmit={e => { e.preventDefault(); go(() => verifyCode(email, code)) }}>
+      <p className="muted">We sent a code to <b className="ink">{email}</b>. Type it here (check spam if it's not there in a minute).</p>
+      <input className="field code" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 10))} aria-label="Code from the email" />
       {err && <p className="warn-box">{err}</p>}
-      <button className="btn primary" disabled={busy || !code.includes("token")}>{busy ? "Checking…" : "Sign in"}</button>
+      <button className="btn primary" disabled={busy || code.length < 6}>{busy ? "Checking…" : "Sign in"}</button>
       <button type="button" className="linkish" onClick={() => { setSent(false); setCode(""); setErr("") }}>Use a different email</button>
     </form>
   );
