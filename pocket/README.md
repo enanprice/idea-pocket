@@ -30,7 +30,7 @@ Real links and answers need transcripts (step 3), similarity (step 6) and Claude
 
 - [x] 0. Skeleton: app shell, dark layout, opens offline
 - [x] 1. Capture: record, save on the phone instantly, rescue cut-off recordings, 3-minute cap
-- [x] 2. Sign-in (emailed code) and upload queue to Supabase, with retries and "Sync now"
+- [x] 2. Sign-in (emailed link, pasted into the app) and upload queue to Supabase, with retries and "Sync now"
 - [ ] 3. Transcription and titles
 - [ ] 4. Library and search
 - [ ] 5. Review: do / park / kill
@@ -55,7 +55,7 @@ Real links and answers need transcripts (step 3), similarity (step 6) and Claude
 
 1. Create a free project at supabase.com.
 2. SQL Editor › New query › paste `supabase/schema.sql` › Run.
-3. Authentication › Emails › "Magic Link" template: make the email show the code with `{{ .Token }}`.
+3. Sign-in uses the emailed link: the person copies it from the email and pastes it into Pocket (tapping it would open Safari instead of the Home Screen app). The free plan can't edit the email template, so nothing to change there.
 4. Put the Project URL and the **publishable** key in `.env.production` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`,
    then `npm run build:pages`. Both are public by design: the row-level security rules in `schema.sql` protect the data.
    Never put the secret / service-role key in the app.
