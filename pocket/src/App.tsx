@@ -2,6 +2,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { WebData } from "./web/types";
 import RecordScreen from "./RecordScreen";
+import SettingsScreen from "./SettingsScreen";
 
 // The 3D web is big (it brings a 3D engine), so it only loads the first time you open its tab.
 const CosmicWeb = lazy(() => import("./web/CosmicWeb"));
@@ -42,10 +43,7 @@ export default function App() {
         {tab === "record" && <RecordScreen />}
         {tab === "library" && <Placeholder title="Library" step={4} text="All your ideas, searchable, even offline." />}
         {tab === "review" && <Placeholder title="Review" step={5} text="Ideas due a decision: do, park or kill." />}
-        {tab === "settings" && <Placeholder title="Settings" step={2} text="Sign-in, sync, privacy and export.">
-          <a className="demo-link" href={import.meta.env.BASE_URL + "web-demo.html"}>See the Cosmic Web demo with made-up ideas</a>
-          <a className="demo-link" href={import.meta.env.BASE_URL + "old/"}>Open the old Idea Pocket (your earlier notes)</a>
-        </Placeholder>}
+        {tab === "settings" && <SettingsScreen />}
       </main>
       <nav className="tabs" aria-label="Screens">
         {TABS.map(t => (

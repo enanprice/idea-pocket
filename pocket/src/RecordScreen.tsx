@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { addTopic, db, deleteNote, recoverDrafts, saveRecording, type Note } from "./db";
 import { MAX_MS, micErrorMessage, VoiceRecorder, WARN_MS } from "./recorder";
+import { requestSync, useSyncState } from "./syncManager";
 
 type Phase = "idle" | "starting" | "recording" | "saving";
 const clock = (ms: number) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
@@ -21,6 +22,8 @@ export default function RecordScreen() {
 
   const topics = useLiveQuery(() => db.topics.orderBy("name").toArray(), [], []);
   const count = useLiveQuery(() => db.notes.count(), [], 0);
+  const waiting = useLiveQuery(() => db.notes.where("status").equals("local").count(), [], 0);
+  const sync = useSyncState();
   const topicName = (id: string | null) => (id && topics.find(t => t.id === id)?.name) || "Unsorted";
 
   // On open: rescue any recording that was cut off last time.
@@ -36,6 +39,7 @@ export default function RecordScreen() {
       const f = await r.stop();
       const note = await saveRecording(db, { ...f, topicId });
       setSaved(note);
+      requestSync(); // upload it now if there's signal
       // Ask the phone not to clear Pocket's storage when space runs low. Safari may say no; it's still saved.
       navigator.storage?.persist?.().catch(() => {});
     } catch (e) {
@@ -101,7 +105,10 @@ export default function RecordScreen() {
         {error && <p className="rec-error" role="alert">{error}</p>}
         {rescued > 0 && <p className="rec-rescued">Rescued {rescued} recording{rescued > 1 ? "s" : ""} that got cut off last time. {rescued > 1 ? "They're" : "It's"} saved.</p>}
         {saved && !recording && <SavedCard note={saved} topic={topicName(saved.topicId)} onUndo={async () => { await deleteNote(db, saved.id); setSaved(null) }} />}
-        <p className="rec-count">{count === 0 ? "No ideas yet." : `${count} idea${count > 1 ? "s" : ""} saved on this phone`}</p>
+        <p className="rec-count">
+          {count === 0 ? "No ideas yet." : `${count} idea${count > 1 ? "s" : ""} saved on this phone`}
+          {count > 0 && sync.configured && sync.signedIn && (waiting ? ` · ${waiting} waiting to upload` : " · all backed up")}
+        </p>
       </div>
     </section>
   );
@@ -110,6 +117,9 @@ export default function RecordScreen() {
 // "Saved on this phone", with a play button so you can check it really kept your voice.
 function SavedCard({ note, topic, onUndo }: { note: Note; topic: string; onUndo: () => void }) {
   const [playing, setPlaying] = useState(false);
+  const live = useLiveQuery(() => db.notes.get(note.id), [note.id]);
+  const sync = useSyncState();
+  const where = live && live.status !== "local" ? "backed up ✓" : sync.configured && sync.signedIn ? (sync.running ? "uploading…" : "waiting to upload") : "only on this phone";
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => () => { audio.current?.pause(); if (audio.current?.src) URL.revokeObjectURL(audio.current.src) }, []);
   const toggle = async () => {
@@ -126,7 +136,7 @@ function SavedCard({ note, topic, onUndo }: { note: Note; topic: string; onUndo:
   return (
     <div className="saved" role="status">
       <p className="saved-head"><span className="tick" aria-hidden="true">✓</span> Saved on this phone</p>
-      <p className="saved-meta">{clock(note.durationMs)} · {topic} · not uploaded yet</p>
+      <p className="saved-meta">{clock(note.durationMs)} · {topic} · {where}</p>
       <div className="saved-row">
         <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>
         <button className="undo" onClick={onUndo}>Undo</button>
