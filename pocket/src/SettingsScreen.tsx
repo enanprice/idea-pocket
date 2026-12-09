@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db";
 import { sendCode, signOut, verifyCode } from "./cloud";
 import { requestSync, useSyncState } from "./syncManager";
+import { runOldImport } from "./importOld";
 
 const ago = (t?: number) => {
   if (!t) return "never";
@@ -54,6 +55,8 @@ export default function SettingsScreen() {
         <p className="muted">Your recordings and notes are stored on this phone and, once you sign in, in your own private Supabase project. Only your account can read them. Pocket never puts AI keys in the app.</p>
         <p className="muted">To write out what you said, Pocket's server sends the recording to OpenAI and the written-out words to Anthropic (Claude) for a title. Neither uses data sent through its API to train its models by default; each may keep it for a limited time for safety checks. Pocket's server doesn't log what you said. There's a daily cap (30 transcriptions, 50 AI calls) so nothing can run up a bill.</p>
       </div>
+
+      <OldAppCard />
 
       <div className="card">
         <h2>More</h2>
@@ -110,6 +113,34 @@ function StorageCard() {
         {info.persisted ? "The phone has agreed to keep Pocket's storage." : "The phone hasn't promised to keep Pocket's storage. Adding Pocket to your Home Screen and signing in to backup are the real protection."}
       </p>
       {info.persisted === false && <button className="btn" onClick={ask}>Ask the phone to keep it</button>}
+    </div>
+  );
+}
+
+// Bringing notes across from the old Idea Pocket. It runs by itself once; this lets you run it again.
+function OldAppCard() {
+  const read = () => { try { return JSON.parse(localStorage.getItem("pocket-old-import") || "null") as { found: boolean; added: number; at: number } | null } catch { return null } };
+  const [last, setLast] = useState(read);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const run = async () => {
+    setBusy(true); setMsg("");
+    try {
+      const r = await runOldImport();
+      setMsg(!r.found ? "No old Idea Pocket notes on this phone (in this app)." : r.added ? `Brought in ${r.added} more.` : "Nothing new: everything's already here.");
+      setLast(read());
+    } catch (e) { setMsg("Couldn't read the old app: " + ((e as Error)?.message || e)) }
+    finally { setBusy(false) }
+  };
+  return (
+    <div className="card">
+      <h2>Old Idea Pocket</h2>
+      <p className="muted">
+        {!last ? "Pocket checks for notes from the old app the first time it opens." : !last.found ? "No old notes were found on this phone." : `Brought in ${last.added} note${last.added === 1 ? "" : "s"} with their recordings and words. The old app keeps its own copy.`}
+        {" "}If you used the old app in Safari but use Pocket from the Home Screen (or the other way round), open Pocket there and press the button: each has its own storage.
+      </p>
+      {msg && <p className="status-line">{msg}</p>}
+      <button className="btn" onClick={run} disabled={busy}>{busy ? "Checking…" : "Check for old notes"}</button>
     </div>
   );
 }

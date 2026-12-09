@@ -1,7 +1,8 @@
 // Tests for the upload queue, using a fake server. Run with: npm test
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addTopic, deleteNote, PocketDB, saveRecording } from "./db";
+import { addTopic, deleteNote, editNote, PocketDB, saveRecording } from "./db";
+import { playableAudio } from "./audio";
 import { backoffMs, MAX_TRANSCRIBE_PER_SYNC, RemoteError, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
 
 // A pretend server that keeps everything in memory. `failUploads` makes audio uploads fail.
@@ -214,6 +215,47 @@ describe("writing it out (transcription)", () => {
     await syncOnce(d, server, "u", { now: 0 });
     expect(server.tCalls).toBe(0);
     expect(await d.notes.get(note.id)).toMatchObject({ status: "transcribed", title: "Other phone" });
+  });
+});
+
+describe("edits", () => {
+  it("renaming or moving a backed-up note sends the change on the next sync, once", async () => {
+    const note = await record(); const t = await addTopic(d, "Travel");
+    await syncOnce(d, server, "u");
+    await editNote(d, note.id, { title: "  My   better title ", topicId: t.id });
+    expect((await d.notes.get(note.id))!.dirty).toBeTruthy();
+    const r = await syncOnce(d, server, "u");
+    expect(r.edited).toBe(1);
+    expect(server.notes.get(note.id)).toMatchObject({ title: "My better title", topic_id: t.id, transcript: "I should build a pocket for ideas" });
+    expect((await d.notes.get(note.id))!.dirty).toBeUndefined();
+    expect((await syncOnce(d, server, "u")).edited).toBeUndefined();
+  });
+
+  it("editing a note that isn't uploaded yet just goes up with it", async () => {
+    const note = await record();
+    await editNote(d, note.id, { title: "Early title" });
+    expect((await d.notes.get(note.id))!.dirty).toBeUndefined();
+    server.tFail = "broken"; await syncOnce(d, server, "u");
+    expect(server.notes.get(note.id)?.title).toBe("Early title");
+  });
+
+  it("an empty rename keeps the old title", async () => {
+    const note = await record(); await editNote(d, note.id, { title: "Keep" }); await editNote(d, note.id, { title: "   " });
+    expect((await d.notes.get(note.id))!.title).toBe("Keep");
+  });
+});
+
+describe("playing notes from the server", () => {
+  it("fetches the recording once, then keeps it on the phone", async () => {
+    server.notes.set("r1", { id: "r1", created_at: "2026-12-01T10:00:00.000Z", duration_ms: 5000, mime: "audio/mp4", size: 9, topic_id: null, audio_path: "u/r1.m4a", recovered: false, transcript: "hi", title: "Hi" });
+    await syncOnce(d, server, "u");
+    let downloads = 0;
+    const dl = async () => { downloads++; return new Blob(["remote"]) };
+    const n = (await d.notes.get("r1"))!;
+    expect((await playableAudio(n, dl, d)).size).toBe(6);
+    expect((await playableAudio(n, dl, d)).size).toBe(6);
+    expect(downloads).toBe(1);
+    expect((await d.notes.get("r1"))!.noLocalAudio).toBeUndefined();
   });
 });
 

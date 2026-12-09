@@ -34,7 +34,7 @@ export class RemoteError extends Error {
 
 export type SyncResult = {
   uploaded: number; failed: number; skipped: number; pulled: number; deleted: number; error?: string;
-  transcribed: number; tFailed: number; tError?: string; limitUntil?: number;
+  transcribed: number; tFailed: number; tError?: string; limitUntil?: number; edited?: number;
 };
 export const MAX_TRANSCRIBE_PER_SYNC = 10;
 
@@ -75,14 +75,14 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
   const waiting = await d.notes.where("status").equals("local").sortBy("createdAt");
   for (const n of waiting) {
     if (!opts.force && n.nextTryAt && n.nextTryAt > now) { res.skipped++; continue }
-    const a = await d.audio.get(n.id);
-    const path = `${userId}/${n.id}.${extFor(n.mime)}`;
+    const a = n.noAudio ? undefined : await d.audio.get(n.id);
+    const path = n.noAudio ? "" : `${userId}/${n.id}.${extFor(n.mime)}`; // some old notes are text only
     try {
-      if (!a) throw new Error("the recording is missing on this phone");
-      await remote.uploadAudio(path, a.blob, n.mime);
+      if (!a && !n.noAudio) throw new Error("the recording is missing on this phone");
+      if (a) await remote.uploadAudio(path, a.blob, n.mime);
       await remote.upsertNotes([toRemote(n, path)]);
-      // only now: the server has both
-      await d.notes.update(n.id, { status: "uploaded", remotePath: path, attempts: undefined, nextTryAt: undefined, syncError: undefined });
+      // only now: the server has both. A note that already has words (brought in from the old app) needs no transcription.
+      await d.notes.update(n.id, { status: n.transcript !== undefined ? "transcribed" : "uploaded", remotePath: path, attempts: undefined, nextTryAt: undefined, syncError: undefined, dirty: undefined });
       res.uploaded++;
     } catch (e) {
       const attempts = (n.attempts || 0) + 1;
@@ -90,6 +90,17 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
       res.failed++; res.error = message(e);
       if (isNetworkError(e)) break;
     }
+  }
+
+  // 3b. Send edits (new title, moved topic) to notes the server already has.
+  const edited = await d.notes.filter(n => !!n.dirty && n.status !== "local").toArray();
+  if (edited.length) {
+    try {
+      await remote.upsertNotes(edited.map(n => toRemote(n, n.remotePath ?? "")));
+      // clear the mark only if it wasn't edited again while we were sending
+      for (const n of edited) await d.notes.where("id").equals(n.id).filter(x => x.dirty === n.dirty).modify({ dirty: undefined });
+      res.edited = edited.length;
+    } catch (e) { res.error = message(e); if (isNetworkError(e)) return res }
   }
 
   // 4. Bring down what the server has and this phone doesn't (a new phone, a reinstall, another address).
@@ -110,7 +121,7 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
   }
 
   // 5. Ask the server to write out what was said, oldest first, a few per sync.
-  const unwritten = await d.notes.where("status").equals("uploaded").sortBy("createdAt");
+  const unwritten = (await d.notes.where("status").equals("uploaded").sortBy("createdAt")).filter(n => !n.noAudio);
   for (const n of unwritten) {
     if (res.transcribed + res.tFailed >= MAX_TRANSCRIBE_PER_SYNC) break;
     if (!opts.force && n.tNextTryAt && n.tNextTryAt > now) continue;

@@ -31,6 +31,10 @@ export type Note = {
   tAttempts?: number;  // failed transcription tries in a row
   tNextTryAt?: number; // don't ask the server to write it out again before this
   tError?: string;     // why the last transcription failed
+  dirty?: number;      // changed on this phone (title, topic) since the server last heard; when it changed
+  noAudio?: boolean;   // there's no recording at all (some notes brought in from the old app)
+  importedFrom?: "old"; // brought in from the old Idea Pocket
+  idea?: string; why?: string; nextStep?: string; // the old app's AI summary, kept on this phone
 };
 export type Audio = { id: string; blob: Blob };
 export type Topic = { id: string; name: string; createdAt: number };
@@ -103,4 +107,22 @@ export async function addTopic(d: PocketDB, name: string): Promise<Topic> {
   const t: Topic = { id: newId(), name: clean, createdAt: Date.now() };
   await d.topics.add(t);
   return t;
+}
+
+// Change a note's title or topic. If the server already has it, mark it so the next sync sends the change.
+export async function editNote(d: PocketDB, id: string, patch: { title?: string; topicId?: string | null }) {
+  await d.transaction("rw", d.notes, async () => {
+    const n = await d.notes.get(id); if (!n) return;
+    const title = patch.title !== undefined ? patch.title.replace(/\s+/g, " ").trim().slice(0, 90) || n.title : n.title;
+    await d.notes.update(id, { ...patch, title, ...(n.status !== "local" ? { dirty: Date.now() } : {}) });
+  });
+}
+
+// What a note is called in lists: its title, else its first words, else a holding label.
+export function displayTitle(n: Note): string {
+  if (n.title) return n.title;
+  const words = (n.transcript || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (words.length) return words.slice(0, 7).join(" ") + (words.length > 7 ? "…" : "");
+  if (n.transcript === "") return "Nothing heard";
+  return n.status === "local" || n.tError ? "Voice note" : "Voice note · writing it out…";
 }

@@ -34,7 +34,7 @@ Real links and answers need similarity (step 6) and Claude answers wired in.
 - [x] 1. Capture: record, save on the phone instantly, rescue cut-off recordings, 3-minute cap
 - [x] 2. Sign-in (emailed code) and upload queue to Supabase, with retries and "Sync now"
 - [x] 3. Transcription and titles (server function, daily limits, "What you said" dropdown)
-- [ ] 4. Library and search
+- [x] 4. Library and search (offline), note view, edits that sync, old Idea Pocket import
 - [ ] 5. Review: do / park / kill
 - [ ] 6. Recurring ideas
 - [ ] 7. Reminders
@@ -52,6 +52,9 @@ Real links and answers need similarity (step 6) and Claude answers wired in.
 - **Transcription only happens while Pocket is open with signal**, for the same reason. It usually takes a few seconds
   after the upload. Notes recorded offline get written out next time you open Pocket with signal.
 - **Supabase free plan** pauses a project after about a week with no use. Opening Pocket counts as use.
+- **Old notes live where you used the old app.** Safari and a Home Screen app each have their own storage on iPhone.
+  Pocket can only bring across old notes from the same place you open it. If they're in the other one, open Pocket
+  there and use Settings › Old Idea Pocket › Check for old notes. The old app's own Export is the fallback.
 - **Storage.** Pocket asks iOS to keep its storage ("persistent storage"). Safari may still clear data from sites you
   haven't opened in weeks unless Pocket is on your Home Screen, so add it there. Uploading (step 2) is the real backup.
 
@@ -83,6 +86,21 @@ Optional Supabase secrets: `DAILY_TRANSCRIPTIONS` (default 30), `DAILY_AI_CALLS`
 
 Rough cost with the caps maxed out every day: around $1/day. Typical use (a handful of 1-minute notes) is pennies a day.
 The provider spending limits are the backstop if anything goes wrong.
+
+## How the Library works (step 4)
+
+- `src/LibraryScreen.tsx`: every idea, newest first, grouped by day, with topic filters. Tap one for the full view:
+  play (a note from another phone downloads its recording once, then keeps it), "What you said ▾", rename, move, delete.
+  Swipe back (or "‹ Library") closes it.
+- `src/search.ts`: offline search. Every word you type must match the start of a word in the title, what you said,
+  the topic or the old app's summary. Case and accents don't matter. Title matches rank first.
+- Renames and topic moves sync to the server (`dirty` notes in `src/sync.ts`). Edits made on another phone don't come
+  back down yet; only new notes and transcripts do.
+- `src/importOld.ts`: the first time this version opens, it reads the old Idea Pocket's on-phone storage (read only) and
+  copies each note across as `old-<id>`: recording, words, title, topic, and its old summary (idea / why / next step).
+  Notes the old app already wrote out aren't transcribed again. Settings › Old Idea Pocket runs it again.
+  Text-only old notes (no recording) back up as text. The old app's summary stays on the phone; it isn't uploaded.
+- Tests: `src/search.test.ts`, `src/importOld.test.ts`, and the edit / download tests in `src/sync.test.ts`.
 
 ## How transcription works (step 3)
 

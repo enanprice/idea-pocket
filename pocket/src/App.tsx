@@ -3,6 +3,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { WebData } from "./web/types";
 import RecordScreen from "./RecordScreen";
 import SettingsScreen from "./SettingsScreen";
+import LibraryScreen from "./LibraryScreen";
+import { runOldImport } from "./importOld";
 
 // The 3D web is big (it brings a 3D engine), so it only loads the first time you open its tab.
 const CosmicWeb = lazy(() => import("./web/CosmicWeb"));
@@ -23,6 +25,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem("pocket-tab") as Tab) || "record");
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => { localStorage.setItem("pocket-tab", tab) }, [tab]);
+  // First time this version opens: bring across notes from the old Idea Pocket, if this phone has any.
+  useEffect(() => { if (!localStorage.getItem("pocket-old-import")) runOldImport().catch(() => {}) }, []);
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
     addEventListener("online", on); addEventListener("offline", off);
@@ -41,7 +45,7 @@ export default function App() {
       <main className="screen" hidden={tab === "web"}>
         {!online && <p className="offline">No signal. Everything still works on this phone.</p>}
         {tab === "record" && <RecordScreen />}
-        {tab === "library" && <Placeholder title="Library" step={4} text="All your ideas, searchable, even offline." />}
+        {tab === "library" && <LibraryScreen />}
         {tab === "review" && <Placeholder title="Review" step={5} text="Ideas due a decision: do, park or kill." />}
         {tab === "settings" && <SettingsScreen />}
       </main>
