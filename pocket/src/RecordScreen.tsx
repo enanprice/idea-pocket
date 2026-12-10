@@ -21,7 +21,7 @@ export default function RecordScreen() {
   const finishing = useRef(false);
 
   const topics = useLiveQuery(() => db.topics.orderBy("name").toArray(), [], []);
-  const count = useLiveQuery(() => db.notes.count(), [], 0);
+  const count = useLiveQuery(() => db.notes.filter(n => !n.replyTo).count(), [], 0); // ideas, not voice replies
   const waiting = useLiveQuery(() => db.notes.where("status").equals("local").count(), [], 0);
   const sync = useSyncState();
   const topicName = (id: string | null) => (id && topics.find(t => t.id === id)?.name) || "Unsorted";

@@ -34,12 +34,19 @@ export type Note = {
   dirty?: number;      // changed on this phone (title, topic) since the server last heard; when it changed
   noAudio?: boolean;   // there's no recording at all (some notes brought in from the old app)
   importedFrom?: "old"; // brought in from the old Idea Pocket
-  idea?: string; why?: string; nextStep?: string; // the old app's AI summary, kept on this phone
+  idea?: string; why?: string; nextStep?: string; // the old app's AI summary (nextStep is also step 5's "first step")
+  // Step 5: the decision. Undecided notes (and parked ones whose time is up) wait in Review.
+  decision?: Decision;
+  decidedAt?: number;
+  parkUntil?: number;  // parked: comes back to Review after this
+  doneAt?: number;     // a "do" whose first step you've ticked off
+  replyTo?: string;    // a voice reply: the id of the idea it's about. Replies aren't ideas of their own.
 };
+export type Decision = "do" | "park" | "kill";
 export type Audio = { id: string; blob: Blob };
 export type Topic = { id: string; name: string; createdAt: number };
 export type Deletion = { id: string; remotePath?: string };
-export type DraftChunk = { seq?: number; draftId: string; startedAt: number; mime: string; topicId: string | null; blob: Blob };
+export type DraftChunk = { seq?: number; draftId: string; startedAt: number; mime: string; topicId: string | null; replyTo?: string; blob: Blob };
 
 export class PocketDB extends Dexie {
   notes!: EntityTable<Note, "id">;
@@ -64,8 +71,8 @@ export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now()
 
 // Save a finished recording: the note, its audio and the clearing of its draft pieces happen together, or not at all.
 // (If the phone died halfway, the draft pieces would still be there and get recovered: a duplicate, never a loss.)
-export async function saveRecording(d: PocketDB, r: { blob: Blob; mime: string; startedAt: number; durationMs: number; topicId: string | null; recovered?: boolean; draftId?: string }): Promise<Note> {
-  const note: Note = { id: newId(), createdAt: r.startedAt, durationMs: r.durationMs, mime: r.mime, size: r.blob.size, topicId: r.topicId, status: "local", ...(r.recovered ? { recovered: true } : {}) };
+export async function saveRecording(d: PocketDB, r: { blob: Blob; mime: string; startedAt: number; durationMs: number; topicId: string | null; recovered?: boolean; draftId?: string; replyTo?: string }): Promise<Note> {
+  const note: Note = { id: newId(), createdAt: r.startedAt, durationMs: r.durationMs, mime: r.mime, size: r.blob.size, topicId: r.topicId, status: "local", ...(r.recovered ? { recovered: true } : {}), ...(r.replyTo ? { replyTo: r.replyTo } : {}) };
   await d.transaction("rw", d.notes, d.audio, d.drafts, async () => {
     await d.notes.add(note);
     await d.audio.add({ id: note.id, blob: r.blob });
@@ -76,11 +83,15 @@ export async function saveRecording(d: PocketDB, r: { blob: Blob; mime: string; 
 
 // Delete a note. If the server already has it, leave a marker so sync deletes it there too
 // (otherwise the next sync would bring it straight back).
+// Deleting an idea deletes its voice replies too.
 export async function deleteNote(d: PocketDB, id: string) {
   await d.transaction("rw", d.notes, d.audio, d.deletions, async () => {
-    const n = await d.notes.get(id);
-    if (n && n.status !== "local") await d.deletions.put({ id, remotePath: n.remotePath });
-    await d.notes.delete(id); await d.audio.delete(id);
+    const replies = await d.notes.filter(n => n.replyTo === id).toArray();
+    for (const n of [await d.notes.get(id), ...replies]) {
+      if (!n) continue;
+      if (n.status !== "local") await d.deletions.put({ id: n.id, remotePath: n.remotePath });
+      await d.notes.delete(n.id); await d.audio.delete(n.id);
+    }
   });
 }
 
@@ -94,7 +105,7 @@ export async function recoverDrafts(d: PocketDB, activeDraftId?: string): Promis
   for (const [draftId, parts] of byDraft) {
     const first = parts[0], blob = new Blob(parts.map(p => p.blob), { type: first.mime });
     // We don't know exactly when it stopped; one piece is saved per second, so the count is a close guess.
-    if (blob.size > 0) out.push(await saveRecording(d, { blob, mime: first.mime, startedAt: first.startedAt, durationMs: parts.length * 1000, topicId: first.topicId, recovered: true, draftId }));
+    if (blob.size > 0) out.push(await saveRecording(d, { blob, mime: first.mime, startedAt: first.startedAt, durationMs: parts.length * 1000, topicId: first.topicId, recovered: true, draftId, replyTo: first.replyTo }));
     else await d.drafts.where("draftId").equals(draftId).delete();
   }
   return out;
@@ -109,14 +120,32 @@ export async function addTopic(d: PocketDB, name: string): Promise<Topic> {
   return t;
 }
 
-// Change a note's title or topic. If the server already has it, mark it so the next sync sends the change.
-export async function editNote(d: PocketDB, id: string, patch: { title?: string; topicId?: string | null }) {
+// Change something about a note. If the server already has it, mark it so the next sync sends the change.
+export type NotePatch = Partial<Pick<Note, "title" | "topicId" | "decision" | "decidedAt" | "parkUntil" | "nextStep" | "doneAt">>;
+export async function editNote(d: PocketDB, id: string, patch: NotePatch) {
   await d.transaction("rw", d.notes, async () => {
     const n = await d.notes.get(id); if (!n) return;
-    const title = patch.title !== undefined ? patch.title.replace(/\s+/g, " ").trim().slice(0, 90) || n.title : n.title;
-    await d.notes.update(id, { ...patch, title, ...(n.status !== "local" ? { dirty: Date.now() } : {}) });
+    const p: NotePatch = { ...patch };
+    if (p.title !== undefined) p.title = p.title.replace(/\s+/g, " ").trim().slice(0, 90) || n.title;
+    if (p.nextStep !== undefined) p.nextStep = p.nextStep.replace(/\s+/g, " ").trim().slice(0, 300) || undefined;
+    await d.notes.update(id, { ...p, ...(n.status !== "local" ? { dirty: Date.now() } : {}) });
   });
 }
+
+// Step 5: decide. "park" needs how long; it comes back to Review after that.
+export const PARK_FOR = { week: 7, month: 30, quarter: 91 } as const;
+export async function decide(d: PocketDB, id: string, decision: Decision | undefined, opts: { parkDays?: number; now?: number } = {}) {
+  const now = opts.now ?? Date.now();
+  await editNote(d, id, {
+    decision, decidedAt: decision ? now : undefined,
+    parkUntil: decision === "park" ? now + (opts.parkDays ?? PARK_FOR.month) * 86400e3 : undefined,
+    ...(decision !== "do" ? { doneAt: undefined } : {})
+  });
+}
+
+// What's waiting in Review: ideas with no decision yet, and parked ones whose time is up. Oldest first.
+export const isIdea = (n: Note) => !n.replyTo;
+export const isDue = (n: Note, now = Date.now()) => isIdea(n) && (!n.decision || (n.decision === "park" && (n.parkUntil ?? 0) <= now));
 
 // What a note is called in lists: its title, else its first words, else a holding label.
 export function displayTitle(n: Note): string {

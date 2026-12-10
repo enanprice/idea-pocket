@@ -2,10 +2,11 @@
 // because everything (titles and what you said) is kept on the phone.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { addTopic, db, deleteNote, displayTitle, editNote, type Note } from "./db";
+import { addTopic, db, deleteNote, displayTitle, editNote, isIdea, type Note } from "./db";
 import { highlight, search, terms } from "./search";
-import { playableAudio } from "./audio";
-import { downloadAudio } from "./cloud";
+import Player from "./Player";
+import { DECISION_LABEL, DecideButtons, NextStep, Replies, ReplyButton } from "./Decide";
+import { requestSync } from "./syncManager";
 import { useSyncState } from "./syncManager";
 
 const PAGE = 100;
@@ -24,7 +25,13 @@ const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "n
 type Filter = "all" | "unsorted" | string;
 
 export default function LibraryScreen() {
-  const notes = useLiveQuery(() => db.notes.orderBy("createdAt").reverse().toArray(), [], undefined);
+  const all = useLiveQuery(() => db.notes.orderBy("createdAt").reverse().toArray(), [], undefined);
+  // Voice replies aren't ideas of their own: hide them, but let search find an idea by what you said in its replies.
+  const { notes, replyText } = useMemo(() => {
+    const replyText = new Map<string, string>();
+    for (const n of all || []) if (n.replyTo && n.transcript) replyText.set(n.replyTo, (replyText.get(n.replyTo) || "") + " " + n.transcript);
+    return { notes: all?.filter(isIdea), replyText };
+  }, [all]);
   const topics = useLiveQuery(() => db.topics.orderBy("name").toArray(), [], []);
   const [q, setQ] = useState(() => sessionStorage.getItem("pocket-lib-q") || "");
   const [filter, setFilter] = useState<Filter>(() => localStorage.getItem("pocket-lib-filter") || "all");
@@ -38,7 +45,7 @@ export default function LibraryScreen() {
   const topicName = useMemo(() => { const m = new Map(topics.map(t => [t.id, t.name])); return (id: string | null) => (id && m.get(id)) || "Unsorted" }, [topics]);
   const inFilter = (n: Note) => filter === "all" || (filter === "unsorted" ? !n.topicId || !topics.some(t => t.id === n.topicId) : n.topicId === filter);
   const ts = terms(q);
-  const hits = useMemo(() => (notes ? search(notes.filter(inFilter), q, topicName) : []), [notes, q, filter, topicName]);
+  const hits = useMemo(() => (notes ? search(notes.filter(inFilter), q, topicName, n => replyText.get(n.id) || "") : []), [notes, q, filter, topicName, replyText]);
   const counts = useMemo(() => {
     const c = new Map<string, number>(); let unsorted = 0;
     for (const n of notes || []) { if (n.topicId && topics.some(t => t.id === n.topicId)) c.set(n.topicId, (c.get(n.topicId) || 0) + 1); else unsorted++ }
@@ -82,13 +89,14 @@ export default function LibraryScreen() {
               return [
                 newDay && <li key={"d" + n.id} className="lib-day">{dayLabel(n.createdAt)}</li>,
                 <li key={n.id}>
-                  <button className="lib-item" onClick={() => open(n.id)}>
+                  <button className={"lib-item" + (n.decision === "kill" ? " killed" : "")} onClick={() => open(n.id)}>
                     <span className="lib-title">{highlight(displayTitle(n), ts).map((p, k) => p.hit ? <mark key={k}>{p.text}</mark> : p.text)}</span>
                     {h.snippet && <span className="lib-snip">{highlight(h.snippet, ts).map((p, k) => p.hit ? <mark key={k}>{p.text}</mark> : p.text)}</span>}
                     <span className="lib-meta">
                       {ts.length ? dayLabel(n.createdAt) + " · " : ""}{time(n.createdAt)}
                       {!n.noAudio && ` · ${clock(n.durationMs)}`}
                       {filter === "all" && ` · ${topicName(n.topicId)}`}
+                      {n.decision && <span className={"tag " + n.decision}>{DECISION_LABEL[n.decision]}</span>}
                       {n.status === "local" && <span className="pip wait" title="Not backed up yet" />}
                     </span>
                   </button>
@@ -168,14 +176,23 @@ function NoteSheet({ note, topics, onClose }: { note: Note; topics: { id: string
           </details>
         )}
 
-        {(note.idea || note.why || note.nextStep) && (
+        {(note.idea || note.why) && (
           <div className="old-sum">
             <p className="muted small">From the old Idea Pocket</p>
             {note.idea && <p>{note.idea}</p>}
             {note.why && <p><b>Why:</b> {note.why}</p>}
-            {note.nextStep && <p><b>Next:</b> {note.nextStep}</p>}
           </div>
         )}
+
+        <Replies parent={note} />
+        <ReplyButton parent={note} />
+
+        <div className="sheet-decide">
+          <p className="sheet-label">{note.decision ? <>Verdict: <b className={"tag " + note.decision}>{DECISION_LABEL[note.decision]}</b>{note.decision === "park" && note.parkUntil ? ` until ${new Date(note.parkUntil).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}{note.doneAt ? " · first step done ✓" : ""}</> : "No verdict yet"}</p>
+          <DecideButtons note={note} />
+          {note.decision === "do" && <NextStep note={note} />}
+          {note.decision && <button className="linkish" onClick={async () => { await editNote(db, note.id, { decision: undefined, decidedAt: undefined, parkUntil: undefined, doneAt: undefined }); requestSync() }}>Clear the verdict (back to Review)</button>}
+        </div>
 
         <label className="sheet-topic">
           <span>Topic</span>
@@ -188,44 +205,6 @@ function NoteSheet({ note, topics, onClose }: { note: Note; topics: { id: string
 
         <button className="btn danger" onClick={remove}>Delete this idea</button>
       </div>
-    </div>
-  );
-}
-
-function Player({ note }: { note: Note }) {
-  const [state, setState] = useState<"idle" | "loading" | "playing" | "paused">("idle");
-  const [pos, setPos] = useState(0);
-  const [err, setErr] = useState("");
-  const a = useRef<HTMLAudioElement | null>(null);
-  useEffect(() => () => { a.current?.pause(); if (a.current?.src) URL.revokeObjectURL(a.current.src) }, [note.id]);
-  const total = note.durationMs / 1000 || a.current?.duration || 0;
-  const toggle = async () => {
-    setErr("");
-    if (state === "playing") { a.current?.pause(); return }
-    if (!a.current) {
-      setState("loading");
-      try {
-        const blob = await playableAudio(note, downloadAudio);
-        const el = new Audio(URL.createObjectURL(blob));
-        el.ontimeupdate = () => setPos(el.currentTime);
-        el.onplay = () => setState("playing"); el.onpause = () => setState("paused"); el.onended = () => { setState("paused"); setPos(0) };
-        a.current = el;
-      } catch (e) { setErr((e as Error)?.message || String(e)); setState("idle"); return }
-    }
-    if (a.current.ended) a.current.currentTime = 0;
-    await a.current.play().catch(e => { setErr((e as Error)?.message || "Couldn't play it."); setState("paused") });
-  };
-  const seek = (v: number) => { if (a.current) { a.current.currentTime = v; setPos(v) } };
-  return (
-    <div className="player">
-      <button className="play-btn" onClick={toggle} aria-label={state === "playing" ? "Pause" : "Play"} disabled={state === "loading"}>
-        {state === "playing"
-          ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-          : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>}
-      </button>
-      <input type="range" min={0} max={total || 1} step={0.1} value={Math.min(pos, total || 1)} onChange={e => seek(Number(e.target.value))} aria-label="Position" disabled={!a.current} />
-      <span className="player-t">{state === "loading" ? "Loading…" : `${clock(pos * 1000)} / ${clock(total * 1000)}`}</span>
-      {err && <p className="warn-box player-err">{err}</p>}
     </div>
   );
 }

@@ -35,7 +35,7 @@ Real links and answers need similarity (step 6) and Claude answers wired in.
 - [x] 2. Sign-in (emailed code) and upload queue to Supabase, with retries and "Sync now"
 - [x] 3. Transcription and titles (server function, daily limits, "What you said" dropdown)
 - [x] 4. Library and search (offline), note view, edits that sync, old Idea Pocket import
-- [ ] 5. Review: do / park / kill
+- [x] 5. Review: do / park / kill, first steps (typed or suggested by Claude), voice replies
 - [ ] 6. Recurring ideas
 - [ ] 7. Reminders
 - [ ] 8. Stats and export
@@ -72,7 +72,7 @@ Real links and answers need similarity (step 6) and Claude answers wired in.
 The words and titles come from a small server function on Supabase (`supabase/functions/transcribe`). It holds the AI keys,
 so they never touch the phone. One-time setup:
 
-1. **Run `supabase/schema.sql` again** (SQL Editor › paste › Run). It's safe to re-run; it adds the daily-limit table.
+1. **Run `supabase/schema.sql` again** (SQL Editor › paste › Run). It's safe to re-run; it adds the daily-limit table and the Review columns.
 2. **OpenAI key** (turns speech into text): platform.openai.com › API keys › Create. Under Limits, set a monthly budget (e.g. $10).
 3. **Anthropic key** (writes the title): console.anthropic.com › API keys › Create. Under Limits, set a monthly spend limit (e.g. $10).
 4. **Put both keys in Supabase**, not in GitHub and not in the app: Supabase › Edge Functions › Secrets › add
@@ -86,6 +86,23 @@ Optional Supabase secrets: `DAILY_TRANSCRIPTIONS` (default 30), `DAILY_AI_CALLS`
 
 Rough cost with the caps maxed out every day: around $1/day. Typical use (a handful of 1-minute notes) is pennies a day.
 The provider spending limits are the backstop if anything goes wrong.
+
+## How Review works (step 5)
+
+- `src/ReviewScreen.tsx`: one idea at a time, oldest first, until it has a verdict. The Review tab shows how many are waiting.
+  - **Do**: asks for one small first step. Type it, or tap "Suggest one" and Claude proposes one (online, one AI call,
+    uses the idea and your voice replies). Doing items list their step with a "Done ✓".
+  - **Park**: for a week, a month or 3 months. It comes back to Review when the time is up.
+  - **Kill**: not deleted. It stays in the Library (struck through) and in search; "Bring back" undoes it.
+  - Every verdict has a 6-second Undo. "Not now" moves an idea to the back of the queue for this visit only.
+- **Voice replies** (`src/Decide.tsx`): "Reply by voice" on any idea records a follow-up thought. Replies are stored,
+  backed up and written out like notes (without spending an AI call on a title), linked to their idea, shown under it,
+  and searchable from it. Deleting an idea deletes its replies.
+- The Library's note view has the same verdict buttons, the first step, and replies.
+- Verdicts, steps and replies sync. They need the step 5 columns: run `supabase/schema.sql` again. Until then notes
+  still back up and these stay on the phone; Settings says so, and they go up automatically after the update.
+- The server function's `action: "next"` makes the suggestion (`supabase/functions/transcribe/core.ts`).
+- Tests: the "decisions and replies" tests in `src/sync.test.ts`, "next step" in `src/transcribeServer.test.ts`.
 
 ## How the Library works (step 4)
 

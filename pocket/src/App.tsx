@@ -4,6 +4,9 @@ import type { WebData } from "./web/types";
 import RecordScreen from "./RecordScreen";
 import SettingsScreen from "./SettingsScreen";
 import LibraryScreen from "./LibraryScreen";
+import ReviewScreen from "./ReviewScreen";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db, isDue } from "./db";
 import { runOldImport } from "./importOld";
 
 // The 3D web is big (it brings a 3D engine), so it only loads the first time you open its tab.
@@ -24,6 +27,10 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem("pocket-tab") as Tab) || "record");
   const [online, setOnline] = useState(navigator.onLine);
+  // How many ideas are waiting for a verdict (shown on the Review tab). Re-checked each minute for parked ones coming back.
+  const [minute, setMinute] = useState(0);
+  useEffect(() => { const t = setInterval(() => setMinute(m => m + 1), 60e3); return () => clearInterval(t) }, []);
+  const due = useLiveQuery(() => db.notes.filter(n => isDue(n)).count(), [minute], 0);
   useEffect(() => { localStorage.setItem("pocket-tab", tab) }, [tab]);
   // First time this version opens: bring across notes from the old Idea Pocket, if this phone has any.
   useEffect(() => { if (!localStorage.getItem("pocket-old-import")) runOldImport().catch(() => {}) }, []);
@@ -46,7 +53,7 @@ export default function App() {
         {!online && <p className="offline">No signal. Everything still works on this phone.</p>}
         {tab === "record" && <RecordScreen />}
         {tab === "library" && <LibraryScreen />}
-        {tab === "review" && <Placeholder title="Review" step={5} text="Ideas due a decision: do, park or kill." />}
+        {tab === "review" && <ReviewScreen />}
         {tab === "settings" && <SettingsScreen />}
       </main>
       <nav className="tabs" aria-label="Screens">
@@ -54,20 +61,10 @@ export default function App() {
           <button key={t.id} className="tab" aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
             {t.label}
+            {t.id === "review" && due > 0 && <span className="badge" aria-label={`${due} waiting`}>{due > 99 ? "99+" : due}</span>}
           </button>
         ))}
       </nav>
     </div>
-  );
-}
-
-function Placeholder({ title, step, text, children }: { title: string; step: number; text: string; children?: React.ReactNode }) {
-  return (
-    <section className="placeholder">
-      <h1>{title}</h1>
-      <p>{text}</p>
-      <p className="muted">Arrives in step {step}.</p>
-      {children}
-    </section>
   );
 }

@@ -77,3 +77,13 @@ revoke all on function public.take_quota(uuid, text, int) from public, anon, aut
 revoke all on function public.refund_quota(uuid, text) from public, anon, authenticated;
 grant execute on function public.take_quota(uuid, text, int) to service_role;
 grant execute on function public.refund_quota(uuid, text) to service_role;
+
+-- Step 5: decisions (do / park / kill), the first step for a "do", and voice replies.
+-- Until this has been run, Pocket keeps these on the phone and Settings says so; nothing breaks.
+alter table public.notes add column if not exists decision text check (decision in ('do', 'park', 'kill'));
+alter table public.notes add column if not exists decided_at timestamptz;
+alter table public.notes add column if not exists park_until timestamptz;
+alter table public.notes add column if not exists next_step text;
+alter table public.notes add column if not exists done_at timestamptz;
+alter table public.notes add column if not exists reply_to text; -- the idea a voice reply belongs to (no foreign key: a reply can arrive first)
+create index if not exists notes_reply_to on public.notes (reply_to) where reply_to is not null;

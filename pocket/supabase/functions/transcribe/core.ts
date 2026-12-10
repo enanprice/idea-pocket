@@ -21,6 +21,8 @@ export type Deps = {
   downloadAudio(path: string): Promise<Blob>;
   transcribe(audio: Blob, filename: string): Promise<string>;
   makeTitle(transcript: string): Promise<string | null>;
+  getReplies(id: string): Promise<string[]>;               // words of the idea's voice replies (step 5), oldest first
+  makeNextStep(idea: { title: string; said: string; replies: string[] }): Promise<string | null>;
   save(id: string, transcript: string, title: string): Promise<void>;
 };
 
@@ -51,11 +53,14 @@ export const safeMessage = (e: unknown) => String((e as { message?: string })?.m
 
 export async function handle(body: unknown, deps: Deps): Promise<Reply> {
   if (!deps.userId) return { status: 401, body: { error: "Please sign in again." } };
-  const id = (body as { id?: unknown })?.id;
+  const b = (body || {}) as { id?: unknown; action?: unknown; title?: unknown };
+  const id = b.id;
   if (typeof id !== "string" || !id || id.length > 100) return { status: 400, body: { error: "Which note? (missing id)" } };
 
   const note = await deps.getNote(id);
   if (!note) return { status: 404, body: { error: "That note isn't on the server yet." } };
+  if (b.action === "next") return nextStep(note, deps);
+  const wantTitle = b.title !== false; // voice replies don't need one
   if (note.transcript !== null && note.title) return { status: 200, body: { transcript: note.transcript, title: note.title } }; // already done: free
 
   if (note.duration_ms > MAX_MS + GRACE_MS || note.size > MAX_BYTES)
@@ -74,11 +79,38 @@ export async function handle(body: unknown, deps: Deps): Promise<Reply> {
   }
 
   let title = wordsTitle(transcript);
-  if (transcript && (await deps.takeQuota("ai", deps.limits.ai))) {
+  if (wantTitle && transcript && (await deps.takeQuota("ai", deps.limits.ai))) {
     try { title = cleanTitle(await deps.makeTitle(transcript)) || title }
     catch { await deps.refundQuota("ai").catch(() => {}) } // keep the first-words title; the note is still useful
   }
 
   await deps.save(id, transcript, title);
   return { status: 200, body: { transcript, title } };
+}
+
+// Step 5: one small first step for an idea you've decided to do. Uses one AI call; saves nothing (the phone does).
+export const MAX_CONTEXT = 6000; // characters of what you said sent to Claude, so one call stays small
+async function nextStep(note: ServerNote, deps: Deps): Promise<Reply> {
+  if (!note.transcript) return { status: 409, body: { error: "This idea hasn't been written out yet. Try again once it has words." } };
+  if (!(await deps.takeQuota("ai", deps.limits.ai)))
+    return { status: 429, body: { error: `Today's limit of ${deps.limits.ai} AI calls is used up.`, retryAt: nextReset() } };
+  try {
+    const replies = (await deps.getReplies(note.id).catch(() => [])).filter(Boolean);
+    let room = MAX_CONTEXT;
+    const said = note.transcript.slice(0, room); room -= said.length;
+    const kept: string[] = [];
+    for (const r of replies) { if (room <= 0) break; kept.push(r.slice(0, room)); room -= r.length }
+    const step = cleanStep(await deps.makeNextStep({ title: note.title || wordsTitle(note.transcript), said, replies: kept }));
+    if (!step) throw new Error("no suggestion came back");
+    return { status: 200, body: { nextStep: step } };
+  } catch (e) {
+    await deps.refundQuota("ai").catch(() => {});
+    return { status: 502, body: { error: "Couldn't get a suggestion: " + safeMessage(e) } };
+  }
+}
+
+export function cleanStep(t: unknown): string | null {
+  if (typeof t !== "string") return null;
+  const s = t.replace(/\s+/g, " ").trim().replace(/^["'“‘-]+|["'”’]+$/g, "").trim();
+  return s ? s.slice(0, 200) : null;
 }

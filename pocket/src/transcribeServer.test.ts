@@ -1,6 +1,6 @@
 // Tests for the server function's decisions (supabase/functions/transcribe/core.ts), with fake services.
 import { describe, expect, it, vi } from "vitest";
-import { cleanTitle, handle, nextReset, wordsTitle, type Deps, type ServerNote } from "../supabase/functions/transcribe/core";
+import { cleanStep, cleanTitle, handle, MAX_CONTEXT, nextReset, wordsTitle, type Deps, type ServerNote } from "../supabase/functions/transcribe/core";
 
 const note = (p: Partial<ServerNote> = {}): ServerNote => ({ id: "n1", duration_ms: 20_000, size: 300_000, mime: "audio/mp4", audio_path: "u/n1.m4a", transcript: null, title: null, ...p });
 function deps(p: Partial<Deps> = {}) {
@@ -14,6 +14,8 @@ function deps(p: Partial<Deps> = {}) {
     transcribe: vi.fn(async () => "  Sell the van and buy a boat  "),
     makeTitle: vi.fn(async () => '"Swap the van for a boat."'),
     save: vi.fn(async () => {}),
+    getReplies: async () => ["Maybe start with office workers", "Ask the market manager about a pitch"],
+    makeNextStep: vi.fn(async () => "Email the market manager about a Saturday pitch."),
     ...p
   };
   return d;
@@ -95,4 +97,41 @@ describe("transcribe server function", () => {
     await handle({ id: "n1" }, deps());
     expect([...spy.mock.calls, ...spyE.mock.calls].flat().join(" ")).not.toMatch(/van/);
   });
+
+  it("voice replies are written out without spending an AI call on a title", async () => {
+    const d = deps();
+    const r = await handle({ id: "n1", title: false }, d);
+    expect(r.body).toEqual({ transcript: "Sell the van and buy a boat", title: "Sell the van and buy a…" });
+    expect(d.makeTitle).not.toHaveBeenCalled();
+    expect(d.used).toEqual({ transcribe: 1, ai: 0 });
+  });
+});
+
+describe("next step (step 5)", () => {
+  const written = () => note({ transcript: "Sell cold brew at the market", title: "Cold brew stand" });
+  it("suggests one first step using the idea and its replies, for one AI call", async () => {
+    const d = deps({ getNote: async () => written() });
+    const r = await handle({ id: "n1", action: "next" }, d);
+    expect(r).toEqual({ status: 200, body: { nextStep: "Email the market manager about a Saturday pitch." } });
+    expect(d.makeNextStep).toHaveBeenCalledWith({ title: "Cold brew stand", said: "Sell cold brew at the market", replies: ["Maybe start with office workers", "Ask the market manager about a pitch"] });
+    expect(d.used).toEqual({ transcribe: 0, ai: 1 });
+    expect(d.save).not.toHaveBeenCalled();
+  });
+  it("needs the words first", async () => {
+    expect((await handle({ id: "n1", action: "next" }, deps())).status).toBe(409);
+  });
+  it("respects the daily AI limit, and refunds when Claude fails", async () => {
+    const d = deps({ getNote: async () => written(), limits: { transcribe: 5, ai: 0 } });
+    expect((await handle({ id: "n1", action: "next" }, d)).status).toBe(429);
+    const d2 = deps({ getNote: async () => written(), makeNextStep: async () => { throw new Error("overloaded") } });
+    expect((await handle({ id: "n1", action: "next" }, d2)).status).toBe(502);
+    expect(d2.used.ai).toBe(0);
+  });
+  it("keeps what's sent to Claude small", async () => {
+    const d = deps({ getNote: async () => note({ transcript: "x".repeat(5000), title: "Long" }), getReplies: async () => ["y".repeat(5000), "z".repeat(10)] });
+    await handle({ id: "n1", action: "next" }, d);
+    const arg = (d.makeNextStep as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(arg.said.length + arg.replies.join("").length).toBeLessThanOrEqual(MAX_CONTEXT);
+  });
+  it("tidies the suggestion", () => { expect(cleanStep(' "Call Sam."  ')).toBe("Call Sam."); expect(cleanStep("")).toBeNull() });
 });

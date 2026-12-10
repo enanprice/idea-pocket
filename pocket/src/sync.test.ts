@@ -1,7 +1,7 @@
 // Tests for the upload queue, using a fake server. Run with: npm test
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addTopic, deleteNote, editNote, PocketDB, saveRecording } from "./db";
+import { addTopic, decide, deleteNote, editNote, isDue, PocketDB, saveRecording } from "./db";
 import { playableAudio } from "./audio";
 import { backoffMs, MAX_TRANSCRIBE_PER_SYNC, RemoteError, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
 
@@ -10,20 +10,25 @@ class FakeServer implements Remote {
   files = new Map<string, number>(); notes = new Map<string, RemoteNote>(); topics = new Map<string, RemoteTopic>();
   failUploads: false | "network" | "refused" = false; failNoteSave = false; uploadCalls = 0;
   // transcription: what the server function does. `tFail` makes it fail in one of the ways the real one can.
-  tFail: false | "network" | "limit" | "too-long" | "broken" = false; tCalls = 0;
+  tFail: false | "network" | "limit" | "too-long" | "broken" = false; tCalls = 0; tOpts: unknown[] = [];
+  oldSchema = false; // pretend the server's tables are from before step 5
   async uploadAudio(path: string, blob: Blob) {
     this.uploadCalls++;
     if (this.failUploads === "network") throw new TypeError("Load failed");
     if (this.failUploads === "refused") throw new Error("new row violates row-level security policy");
     this.files.set(path, blob.size);
   }
-  async upsertNotes(rows: RemoteNote[]) { if (this.failNoteSave) throw new Error("server error"); rows.forEach(r => this.notes.set(r.id, r)) }
+  async upsertNotes(rows: RemoteNote[]) {
+    if (this.failNoteSave) throw new Error("server error");
+    if (this.oldSchema) { rows.forEach(r => { const { decision, decided_at, park_until, next_step, done_at, reply_to, ...base } = r; void [decision, decided_at, park_until, next_step, done_at, reply_to]; this.notes.set(r.id, base) }); return { partial: true as const } }
+    rows.forEach(r => this.notes.set(r.id, r));
+  }
   async upsertTopics(rows: RemoteTopic[]) { rows.forEach(r => this.topics.set(r.id, r)) }
   async deleteNotes(items: { id: string; path?: string }[]) { items.forEach(i => { this.notes.delete(i.id); if (i.path) this.files.delete(i.path) }) }
   async listNotes() { return [...this.notes.values()] }
   async listTopics() { return [...this.topics.values()] }
-  async transcribe(id: string) {
-    this.tCalls++;
+  async transcribe(id: string, opts?: { title?: boolean }) {
+    this.tCalls++; this.tOpts.push(opts);
     if (this.tFail === "network") throw new RemoteError("Couldn't reach the server", 0);
     if (this.tFail === "limit") throw new RemoteError("Today's limit of 30 transcriptions is used up.", 429, 86_400_000);
     if (this.tFail === "too-long") throw new RemoteError("Too long to write out", 413, undefined, true);
@@ -256,6 +261,65 @@ describe("playing notes from the server", () => {
     expect((await playableAudio(n, dl, d)).size).toBe(6);
     expect(downloads).toBe(1);
     expect((await d.notes.get("r1"))!.noLocalAudio).toBeUndefined();
+  });
+});
+
+describe("decisions and replies (step 5)", () => {
+  it("a decision made offline goes up with the note, and a later change goes up as an edit", async () => {
+    const note = await record();
+    await decide(d, note.id, "park", { parkDays: 7, now: 1000 });
+    await syncOnce(d, server, "u");
+    expect(server.notes.get(note.id)).toMatchObject({ decision: "park", park_until: new Date(1000 + 7 * 86400e3).toISOString() });
+    await decide(d, note.id, "do", { now: 2000 }); await editNote(d, note.id, { nextStep: "Call Sam" });
+    await syncOnce(d, server, "u");
+    expect(server.notes.get(note.id)).toMatchObject({ decision: "do", park_until: null, next_step: "Call Sam" });
+  });
+
+  it("what's due: undecided ideas, and parked ones whose time is up, never replies", async () => {
+    const a = await record(1), b = await record(2), c = await record(3);
+    const reply = await saveRecording(d, { blob: new Blob(["r"]), mime: "audio/mp4", startedAt: 4, durationMs: 1, topicId: null, replyTo: a.id });
+    await decide(d, b.id, "park", { parkDays: 7, now: 0 }); await decide(d, c.id, "kill");
+    const due = (now: number) => d.notes.filter(n => isDue(n, now)).toArray().then(x => x.map(n => n.id));
+    expect(await due(86400e3)).toEqual([a.id]);
+    expect((await due(8 * 86400e3)).sort()).toEqual([a.id, b.id].sort());
+    expect(await due(0)).not.toContain(reply.id);
+  });
+
+  it("replies back up, link to their idea, are written out without a title, and go when the idea is deleted", async () => {
+    const idea = await record(1);
+    const reply = await saveRecording(d, { blob: new Blob(["r"]), mime: "audio/mp4", startedAt: 5, durationMs: 1, topicId: null, replyTo: idea.id });
+    await syncOnce(d, server, "u");
+    expect(server.notes.get(reply.id)?.reply_to).toBe(idea.id);
+    expect(server.tOpts).toEqual([undefined, { title: false }]);
+    await deleteNote(d, idea.id);
+    await syncOnce(d, server, "u");
+    expect(server.notes.size).toBe(0);
+    expect(await d.notes.count()).toBe(0);
+  });
+
+  it("if the server hasn't been updated for step 5, notes still back up and decisions wait on the phone", async () => {
+    server.oldSchema = true;
+    const note = await record(); await decide(d, note.id, "do");
+    const r = await syncOnce(d, server, "u");
+    expect(r.schemaOld).toBe(true);
+    expect(server.notes.get(note.id)?.decision).toBeUndefined();
+    expect(await d.notes.get(note.id)).toMatchObject({ decision: "do", dirty: expect.any(Number) });
+    server.oldSchema = false; // schema.sql run
+    await syncOnce(d, server, "u");
+    expect(server.notes.get(note.id)?.decision).toBe("do");
+    expect((await d.notes.get(note.id))!.dirty).toBeUndefined();
+  });
+
+  it("undoing a decision clears it", async () => {
+    const note = await record(); await decide(d, note.id, "kill"); await decide(d, note.id, undefined);
+    const n = (await d.notes.get(note.id))!;
+    expect(n.decision).toBeUndefined(); expect(n.decidedAt).toBeUndefined();
+  });
+
+  it("decisions made on another phone come down with new notes", async () => {
+    server.notes.set("r2", { id: "r2", created_at: "2026-12-01T10:00:00.000Z", duration_ms: 5000, mime: "audio/mp4", size: 9, topic_id: null, audio_path: "u/r2.m4a", recovered: false, transcript: "x", title: "X", decision: "do", next_step: "Call Sam", decided_at: "2026-12-02T10:00:00.000Z" });
+    await syncOnce(d, server, "u");
+    expect(await d.notes.get("r2")).toMatchObject({ decision: "do", nextStep: "Call Sam", decidedAt: Date.parse("2026-12-02T10:00:00.000Z") });
   });
 });
 

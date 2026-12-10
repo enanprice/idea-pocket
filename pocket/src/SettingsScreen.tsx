@@ -35,6 +35,7 @@ export default function SettingsScreen() {
           <p className="status-line">
             {waiting === 0 ? <><span className="dot ok" /> Everything is backed up</> : <><span className="dot wait" /> {waiting} waiting to upload</>}
           </p>
+          {sync.last?.schemaOld && <p className="warn-box">Your Supabase tables are from before Review existed. In Supabase › SQL Editor, paste <code>supabase/schema.sql</code> and press Run once. Until then, verdicts, first steps and replies stay on this phone (notes still back up).</p>}
           {unwritten.length > 0 && <p className="status-line"><span className="dot wait" /> {unwritten.length} waiting to be written out</p>}
           {tProblem && <p className="warn-box">Writing out: {tProblem.replace(/\.?$/, ".")} Pocket will try again{/limit/i.test(tProblem) ? " when the daily count resets (midnight UTC)" : ""}.</p>}
           {failing?.syncError && <p className="warn-box">Last upload problem: {failing.syncError}. Pocket will keep trying.</p>}

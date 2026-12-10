@@ -1,7 +1,7 @@
 // Offline search over your notes. Everything is on the phone, so it's plain text matching, instantly, with no signal.
 //
 // How it matches: every word you type must appear somewhere in the note (its title, what you said, its topic, or the
-// old app's summary). Word starts count ("brew" finds "brewing"), case and accents don't matter ("cafe" finds "café").
+// old app's summary, the first step, or your voice replies). Word starts count ("brew" finds "brewing"), case and accents don't matter ("cafe" finds "café").
 // Title hits rank above hits buried in the transcript; newer notes win ties.
 import { displayTitle, type Note } from "./db";
 
@@ -30,19 +30,19 @@ export function snippet(text: string, ts: string[], radius = 60): string | undef
   return (start > 0 ? "…" : "") + text.slice(start, end).trim() + (end < text.length ? "…" : "");
 }
 
-export function search(notes: Note[], q: string, topicName: (id: string | null) => string): Hit[] {
+export function search(notes: Note[], q: string, topicName: (id: string | null) => string, extra: (n: Note) => string = () => ""): Hit[] {
   const ts = terms(q);
   if (!ts.length) return notes.map(note => ({ note, score: 0 }));
   const hits: Hit[] = [];
   for (const note of notes) {
     const title = fold(displayTitle(note)), said = fold(note.transcript || ""), topic = fold(topicName(note.topicId));
-    const extra = fold([note.idea, note.why, note.nextStep].filter(Boolean).join(" "));
+    const more = fold([note.idea, note.why, note.nextStep, extra(note)].filter(Boolean).join(" ")); // old summary, first step, replies
     let score = 0, inSaid = false, ok = true;
     for (const t of ts) {
       if (wordStart(title, t) !== -1) score += 3;
       else if (wordStart(topic, t) !== -1) score += 2;
       else if (wordStart(said, t) !== -1) { score += 1; inSaid = true }
-      else if (wordStart(extra, t) !== -1) score += 1;
+      else if (wordStart(more, t) !== -1) score += 1;
       else { ok = false; break }
     }
     if (ok) hits.push({ note, score, snippet: inSaid && note.transcript ? snippet(note.transcript, ts) : undefined });

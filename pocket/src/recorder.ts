@@ -43,7 +43,7 @@ export class VoiceRecorder {
   draftId = "";
   mime = "";
 
-  constructor(private d: PocketDB, private topicId: string | null, private ev: Events = {}) {}
+  constructor(private d: PocketDB, private topicId: string | null, private ev: Events = {}, private replyTo?: string) {}
 
   async start() {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -51,12 +51,12 @@ export class VoiceRecorder {
     const rec = new MediaRecorder(this.stream, want ? { mimeType: want, audioBitsPerSecond: 64000 } : undefined);
     this.mime = rec.mimeType || want || "audio/mp4";
     this.draftId = newId(); this.startedAt = Date.now();
-    const { draftId, startedAt, mime, topicId } = this;
+    const { draftId, startedAt, mime, topicId, replyTo } = this;
     rec.ondataavailable = e => {
       if (!e.data || !e.data.size) return;
       this.chunks.push(e.data);
       // a copy on the phone, in case the app is killed before you tap save
-      this.d.drafts.add({ draftId, startedAt, mime, topicId, blob: e.data }).catch(() => {});
+      this.d.drafts.add({ draftId, startedAt, mime, topicId, ...(replyTo ? { replyTo } : {}), blob: e.data }).catch(() => {});
     };
     rec.start(1000);
     this.rec = rec;

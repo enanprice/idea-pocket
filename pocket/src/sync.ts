@@ -14,17 +14,21 @@ import type { Note, PocketDB } from "./db";
 export type RemoteNote = {
   id: string; created_at: string; duration_ms: number; mime: string; size: number;
   topic_id: string | null; audio_path: string; recovered: boolean; transcript: string | null; title: string | null;
+  // step 5 (the server needs schema.sql re-run for these; until then they stay on the phone, see `partial`)
+  decision?: string | null; decided_at?: string | null; park_until?: string | null; next_step?: string | null; done_at?: string | null; reply_to?: string | null;
 };
+export const BASE_COLS = ["id", "created_at", "duration_ms", "mime", "size", "topic_id", "audio_path", "recovered", "transcript", "title"] as const;
 export type RemoteTopic = { id: string; name: string; created_at: string };
 
 export interface Remote {
   uploadAudio(path: string, blob: Blob, mime: string): Promise<void>; // must overwrite, not fail, if it's already there
-  upsertNotes(rows: RemoteNote[]): Promise<void>;
+  // `partial` = the server is missing the step 5 columns, so only the basics were saved (run schema.sql again).
+  upsertNotes(rows: RemoteNote[]): Promise<void | { partial: true }>;
   upsertTopics(rows: RemoteTopic[]): Promise<void>;
   deleteNotes(items: { id: string; path?: string }[]): Promise<void>;
   listNotes(): Promise<RemoteNote[]>;
   listTopics(): Promise<RemoteTopic[]>;
-  transcribe(id: string): Promise<{ transcript: string; title: string }>; // the server function; throws RemoteError
+  transcribe(id: string, opts?: { title?: boolean }): Promise<{ transcript: string; title: string }>; // the server function; throws RemoteError
 }
 
 // An error from the server function, with its HTTP status. 0 = never reached it (no signal).
@@ -34,7 +38,7 @@ export class RemoteError extends Error {
 
 export type SyncResult = {
   uploaded: number; failed: number; skipped: number; pulled: number; deleted: number; error?: string;
-  transcribed: number; tFailed: number; tError?: string; limitUntil?: number; edited?: number;
+  transcribed: number; tFailed: number; tError?: string; limitUntil?: number; edited?: number; schemaOld?: boolean;
 };
 export const MAX_TRANSCRIBE_PER_SYNC = 10;
 
@@ -45,14 +49,23 @@ const message = (e: unknown) => (e as { message?: string })?.message || String(e
 // A network failure (no signal) rather than the server saying no. No point trying the rest of the queue.
 export const isNetworkError = (e: unknown) => (e instanceof RemoteError ? e.status === 0 : e instanceof TypeError || /failed to fetch|load failed|network/i.test(message(e)));
 
+const isoOrNull = (ms?: number) => (ms ? iso(ms) : null);
+const msOrUndef = (s?: string | null) => (s ? Date.parse(s) : undefined);
 const toRemote = (n: Note, path: string): RemoteNote => ({
   id: n.id, created_at: iso(n.createdAt), duration_ms: Math.round(n.durationMs), mime: n.mime, size: n.size,
-  topic_id: n.topicId, audio_path: path, recovered: !!n.recovered, transcript: n.transcript ?? null, title: n.title ?? null
+  topic_id: n.topicId, audio_path: path, recovered: !!n.recovered, transcript: n.transcript ?? null, title: n.title ?? null,
+  decision: n.decision ?? null, decided_at: isoOrNull(n.decidedAt), park_until: isoOrNull(n.parkUntil), next_step: n.nextStep ?? null,
+  done_at: isoOrNull(n.doneAt), reply_to: n.replyTo ?? null
 });
+// Does this note have anything only the step 5 columns can hold?
+const hasStep5 = (n: Note) => !!(n.decision || n.nextStep || n.doneAt || n.replyTo);
 const fromRemote = (r: RemoteNote): Note => ({
   id: r.id, createdAt: Date.parse(r.created_at), durationMs: r.duration_ms, mime: r.mime, size: r.size, topicId: r.topic_id,
   status: r.transcript !== null ? "transcribed" : "uploaded", remotePath: r.audio_path, noLocalAudio: true,
-  ...(r.recovered ? { recovered: true } : {}), ...(r.transcript !== null ? { transcript: r.transcript } : {}), ...(r.title ? { title: r.title } : {})
+  ...(r.recovered ? { recovered: true } : {}), ...(r.transcript !== null ? { transcript: r.transcript } : {}), ...(r.title ? { title: r.title } : {}),
+  ...(r.decision === "do" || r.decision === "park" || r.decision === "kill" ? { decision: r.decision } : {}),
+  ...(r.decided_at ? { decidedAt: msOrUndef(r.decided_at) } : {}), ...(r.park_until ? { parkUntil: msOrUndef(r.park_until) } : {}),
+  ...(r.next_step ? { nextStep: r.next_step } : {}), ...(r.done_at ? { doneAt: msOrUndef(r.done_at) } : {}), ...(r.reply_to ? { replyTo: r.reply_to } : {})
 });
 
 export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts: { force?: boolean; now?: number } = {}): Promise<SyncResult> {
@@ -80,9 +93,12 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
     try {
       if (!a && !n.noAudio) throw new Error("the recording is missing on this phone");
       if (a) await remote.uploadAudio(path, a.blob, n.mime);
-      await remote.upsertNotes([toRemote(n, path)]);
+      const saved = await remote.upsertNotes([toRemote(n, path)]);
+      const partial = !!saved && saved.partial;
+      if (partial) res.schemaOld = true;
       // only now: the server has both. A note that already has words (brought in from the old app) needs no transcription.
-      await d.notes.update(n.id, { status: n.transcript !== undefined ? "transcribed" : "uploaded", remotePath: path, attempts: undefined, nextTryAt: undefined, syncError: undefined, dirty: undefined });
+      // If the server couldn't take its decision yet, keep it marked so it's sent once the server is updated.
+      await d.notes.update(n.id, { status: n.transcript !== undefined ? "transcribed" : "uploaded", remotePath: path, attempts: undefined, nextTryAt: undefined, syncError: undefined, dirty: partial && hasStep5(n) ? now : undefined });
       res.uploaded++;
     } catch (e) {
       const attempts = (n.attempts || 0) + 1;
@@ -96,9 +112,10 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
   const edited = await d.notes.filter(n => !!n.dirty && n.status !== "local").toArray();
   if (edited.length) {
     try {
-      await remote.upsertNotes(edited.map(n => toRemote(n, n.remotePath ?? "")));
-      // clear the mark only if it wasn't edited again while we were sending
-      for (const n of edited) await d.notes.where("id").equals(n.id).filter(x => x.dirty === n.dirty).modify({ dirty: undefined });
+      const saved = await remote.upsertNotes(edited.map(n => toRemote(n, n.remotePath ?? "")));
+      if (saved && saved.partial) res.schemaOld = true;
+      // clear the mark only if it wasn't edited again while we were sending (and the server could hold all of it)
+      for (const n of edited) if (!(saved && saved.partial && hasStep5(n))) await d.notes.where("id").equals(n.id).filter(x => x.dirty === n.dirty).modify({ dirty: undefined });
       res.edited = edited.length;
     } catch (e) { res.error = message(e); if (isNetworkError(e)) return res }
   }
@@ -126,7 +143,7 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
     if (res.transcribed + res.tFailed >= MAX_TRANSCRIBE_PER_SYNC) break;
     if (!opts.force && n.tNextTryAt && n.tNextTryAt > now) continue;
     try {
-      const r = await remote.transcribe(n.id);
+      const r = await remote.transcribe(n.id, n.replyTo ? { title: false } : undefined); // replies don't need a title
       await d.notes.update(n.id, { status: "transcribed", transcript: r.transcript, title: r.title, tAttempts: undefined, tNextTryAt: undefined, tError: undefined });
       res.transcribed++;
     } catch (e) {
