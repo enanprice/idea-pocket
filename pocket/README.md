@@ -37,7 +37,7 @@ It's the Web tab in the app, drawn from your real ideas since step 6 (killed one
 - [x] 4. Library and search (offline), note view, edits that sync, old Idea Pocket import
 - [x] 5. Review: do / park / kill, first steps (typed or suggested by Claude), voice replies
 - [x] 6. Repeats ("echoes"): spots ideas you keep saying, one verdict for all of them, real Cosmic Web
-- [ ] 7. Reminders
+- [x] 7. Reminders: one daily nudge (Web Push), Home Screen guide, Apple Reminders via a Shortcut, Calendar files
 - [ ] 8. Stats and export
 
 ## Known iOS limitations
@@ -51,6 +51,9 @@ It's the Web tab in the app, drawn from your real ideas since step 6 (killed one
   the next time Pocket is open with signal.
 - **Transcription only happens while Pocket is open with signal**, for the same reason. It usually takes a few seconds
   after the upload. Notes recorded offline get written out next time you open Pocket with signal.
+- **Notifications only work from the Home Screen app** (iOS 16.4 or newer), not from a Safari tab. If you turn off
+  notifications for Pocket in iPhone Settings, reminders stop until you allow them and turn reminders on again.
+- **Apple Reminders and Calendar from a web app are untested on a real iPhone so far.** The buttons in Settings are there to find out.
 - **Repeats only update while Pocket is open with signal** (fingerprints come from the server). Comparing them works offline.
 - **Supabase free plan** pauses a project after about a week with no use. Opening Pocket counts as use.
 - **Old notes live where you used the old app.** Safari and a Home Screen app each have their own storage on iPhone.
@@ -87,6 +90,33 @@ Optional Supabase secrets: `DAILY_TRANSCRIPTIONS` (default 30), `DAILY_AI_CALLS`
 
 Rough cost with the caps maxed out every day: around $1/day. Typical use (a handful of 1-minute notes) is pennies a day.
 The provider spending limits are the backstop if anything goes wrong.
+
+## Setting up reminders (step 7)
+
+No new keys. Run `supabase/schema.sql` again (it's safe to re-run) and deploy the function as in step 3. That's it:
+the server makes its own notification keys on first use, and schema.sql schedules the hourly check inside Supabase.
+
+If the SQL Editor shows a warning that it couldn't switch on `pg_cron` / `pg_net`: Supabase › Database › Extensions,
+turn both on, then run schema.sql once more. To check it's scheduled: Integrations › Cron should list `pocket-reminders`.
+
+On the iPhone: add Pocket to the Home Screen (Settings in the app shows how), open it from there, sign in,
+Settings › Reminders › Turn on, then "Send a test notification".
+
+## How reminders work (step 7)
+
+- **One nudge a day at most**, at the hour you pick, and **only if something needs you**: ideas waiting for a verdict
+  (including ones back from parking), or a first step you haven't done. A first step comes up 3, 7, 14 and 30 days
+  after you chose it, not every day. Nothing waiting, no notification.
+- Every hour, Supabase's scheduler calls the server function with a private key that never leaves the database.
+  The function checks whose hour it is (in their own time zone), writes each nudge, and sends it. If a run is missed it
+  catches up within 3 hours, never the next morning. Tapping the notification opens Review.
+- The notification goes through Apple's push service **encrypted**; Apple can't read it. The server stores each phone's
+  push "address", hour and time zone in `push_subs`; turning reminders off deletes it.
+- **Apple Reminders**: web apps can't add reminders, but they can run a Shortcut. Make the "Pocket to Reminders"
+  Shortcut once (steps in Settings), tick "It worked", and first steps get an "Add to Reminders" button.
+- **Calendar**: "Add to Calendar" on a first step makes an event for tomorrow at your reminder hour, with an alert.
+  iPhone web apps handle calendar files inconsistently, so Settings › Reminders › Calendar has three ways to try. Keep the one that works.
+- The nudge's count doesn't know about echoes (the server never sees fingerprints), so an idea said three times counts three times there.
 
 ## How repeats work (step 6)
 

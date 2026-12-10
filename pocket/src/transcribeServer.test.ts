@@ -4,9 +4,9 @@ import { cleanStep, cleanTitle, embedText, handle, MAX_CONTEXT, MAX_EMBED, nextR
 
 const note = (p: Partial<ServerNote> = {}): ServerNote => ({ id: "n1", duration_ms: 20_000, size: 300_000, mime: "audio/mp4", audio_path: "u/n1.m4a", transcript: null, title: null, ...p });
 function deps(p: Partial<Deps> = {}) {
-  const used = { transcribe: 0, ai: 0, embed: 0 };
+  const used = { transcribe: 0, ai: 0, embed: 0, push: 0 };
   const d: Deps & { used: typeof used } = {
-    used, userId: "u", limits: { transcribe: 2, ai: 2, embed: 2 },
+    used, userId: "u", limits: { transcribe: 2, ai: 2, embed: 2, push: 2 },
     getNote: async id => (id === "n1" ? note() : null),
     takeQuota: async (k, limit) => (used[k] < limit ? (used[k]++, true) : false),
     refundQuota: async k => { used[k]-- },
@@ -18,6 +18,10 @@ function deps(p: Partial<Deps> = {}) {
     embed: vi.fn(async (texts: string[]) => texts.map((_, i) => [0.123456, i, 1])),
     getReplies: async () => ["Maybe start with office workers", "Ask the market manager about a pitch"],
     makeNextStep: vi.fn(async () => "Email the market manager about a Saturday pitch."),
+    pushPublicKey: async () => "BPublicKey",
+    mySubs: async () => [],
+    sendPush: vi.fn(async () => "ok" as const),
+    dropSub: vi.fn(async () => {}),
     ...p
   };
   return d;
@@ -30,7 +34,7 @@ describe("transcribe server function", () => {
     expect(r).toEqual({ status: 200, body: { transcript: "Sell the van and buy a boat", title: "Swap the van for a boat" } });
     expect(d.save).toHaveBeenCalledWith("n1", "Sell the van and buy a boat", "Swap the van for a boat");
     expect((d.transcribe as ReturnType<typeof vi.fn>).mock.calls[0][1]).toBe("note.m4a");
-    expect(d.used).toEqual({ transcribe: 1, ai: 1, embed: 0 });
+    expect(d.used).toEqual({ transcribe: 1, ai: 1, embed: 0, push: 0 });
   });
 
   it("refuses without sign-in, and can't see other people's notes", async () => {
@@ -60,7 +64,7 @@ describe("transcribe server function", () => {
   it("a note already written out is returned free", async () => {
     const d = deps({ getNote: async () => note({ transcript: "done", title: "Done" }) });
     expect(await handle({ id: "n1" }, d)).toEqual({ status: 200, body: { transcript: "done", title: "Done" } });
-    expect(d.used).toEqual({ transcribe: 0, ai: 0, embed: 0 });
+    expect(d.used).toEqual({ transcribe: 0, ai: 0, embed: 0, push: 0 });
   });
 
   it("gives the allowance back when the transcription service fails", async () => {
@@ -75,7 +79,7 @@ describe("transcribe server function", () => {
     const d1 = deps({ makeTitle: async () => { throw new Error("overloaded") } });
     expect((await handle({ id: "n1" }, d1)).body.title).toBe("Sell the van and buy a…");
     expect(d1.used.ai).toBe(0);
-    const d2 = deps({ limits: { transcribe: 5, ai: 0, embed: 2 } });
+    const d2 = deps({ limits: { transcribe: 5, ai: 0, embed: 2, push: 2 } });
     expect((await handle({ id: "n1" }, d2)).body.title).toBe("Sell the van and buy a…");
     expect(d2.makeTitle).not.toHaveBeenCalled();
   });
@@ -105,7 +109,7 @@ describe("transcribe server function", () => {
     const r = await handle({ id: "n1", title: false }, d);
     expect(r.body).toEqual({ transcript: "Sell the van and buy a boat", title: "Sell the van and buy a…" });
     expect(d.makeTitle).not.toHaveBeenCalled();
-    expect(d.used).toEqual({ transcribe: 1, ai: 0, embed: 0 });
+    expect(d.used).toEqual({ transcribe: 1, ai: 0, embed: 0, push: 0 });
   });
 });
 
@@ -116,14 +120,14 @@ describe("next step (step 5)", () => {
     const r = await handle({ id: "n1", action: "next" }, d);
     expect(r).toEqual({ status: 200, body: { nextStep: "Email the market manager about a Saturday pitch." } });
     expect(d.makeNextStep).toHaveBeenCalledWith({ title: "Cold brew stand", said: "Sell cold brew at the market", replies: ["Maybe start with office workers", "Ask the market manager about a pitch"] });
-    expect(d.used).toEqual({ transcribe: 0, ai: 1, embed: 0 });
+    expect(d.used).toEqual({ transcribe: 0, ai: 1, embed: 0, push: 0 });
     expect(d.save).not.toHaveBeenCalled();
   });
   it("needs the words first", async () => {
     expect((await handle({ id: "n1", action: "next" }, deps())).status).toBe(409);
   });
   it("respects the daily AI limit, and refunds when Claude fails", async () => {
-    const d = deps({ getNote: async () => written(), limits: { transcribe: 5, ai: 0, embed: 2 } });
+    const d = deps({ getNote: async () => written(), limits: { transcribe: 5, ai: 0, embed: 2, push: 2 } });
     expect((await handle({ id: "n1", action: "next" }, d)).status).toBe(429);
     const d2 = deps({ getNote: async () => written(), makeNextStep: async () => { throw new Error("overloaded") } });
     expect((await handle({ id: "n1", action: "next" }, d2)).status).toBe(502);
@@ -156,7 +160,7 @@ describe("meaning fingerprints (step 6)", () => {
     expect((await handle({ action: "embed", ids: [] }, deps())).status).toBe(400);
     expect((await handle({ action: "embed", ids: Array(MAX_EMBED + 1).fill("a") }, deps())).status).toBe(400);
     expect((await handle({ action: "embed", ids: ["a"] }, deps({ userId: null }))).status).toBe(401);
-    const full = deps({ limits: { transcribe: 2, ai: 2, embed: 0 } });
+    const full = deps({ limits: { transcribe: 2, ai: 2, embed: 0, push: 2 } });
     const r = await handle({ action: "embed", ids: ["a"] }, full);
     expect(r.status).toBe(429); expect((r.body as { retryAt?: number }).retryAt).toBeGreaterThan(Date.now());
     const bad = deps({ embed: async () => { throw new Error("down") } });

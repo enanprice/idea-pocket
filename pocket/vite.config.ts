@@ -29,7 +29,7 @@ export default defineConfig({
           { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       },
-      workbox: { navigateFallbackDenylist: [/\/api\//, /web-demo/, /\/old\//, /\/app\//], globIgnores: ["**/web-demo.html", "**/webDemo-*"] } // the 3D demo is not part of the offline app
+      workbox: { importScripts: ["push-sw.js"], navigateFallbackDenylist: [/\/api\//, /web-demo/, /\/old\//, /\/app\//], globIgnores: ["**/web-demo.html", "**/webDemo-*"] } // the 3D demo is not part of the offline app
     })
   ]
 });

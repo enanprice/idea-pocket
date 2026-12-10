@@ -225,3 +225,19 @@ code { font-size: .9em; }
 .echo.compact { padding: 8px 12px; margin-top: 4px; }
 .echo.compact .echo-line { font-size: 15px; gap: 8px; }
 .echo.compact .echo-line .rings { margin-top: 2px; }
+
+/* Step 7: reminders */
+.steps { margin: 8px 0; padding-left: 22px; display: grid; gap: 6px; font-size: 15px; }
+.steps.small { font-size: 14px; }
+.install { border-color: #3c5a4c; }
+.remind-row { align-items: center; flex-wrap: wrap; gap: 12px; }
+.remind-hour { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.remind-hour select { min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; }
+.more { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.more summary { min-height: 40px; display: flex; align-items: center; font-weight: 650; cursor: pointer; }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 15px; }
+.check input { width: 18px; height: 18px; accent-color: var(--green); }
+.ics-ways { display: grid; gap: 6px; }
+.ics-way { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.step-out { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 15px; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }

@@ -87,3 +87,54 @@ alter table public.notes add column if not exists next_step text;
 alter table public.notes add column if not exists done_at timestamptz;
 alter table public.notes add column if not exists reply_to text; -- the idea a voice reply belongs to (no foreign key: a reply can arrive first)
 create index if not exists notes_reply_to on public.notes (reply_to) where reply_to is not null;
+
+-- Step 7: reminders.
+-- Phones you've turned reminders on for. Each row is one phone's "address" for notifications, plus the hour you chose.
+create table if not exists public.push_subs (
+  endpoint text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  hour int not null default 9 check (hour between 0 and 23),
+  tz text not null default 'UTC',
+  last_sent date,
+  created_at timestamptz not null default now()
+);
+alter table public.push_subs enable row level security;
+drop policy if exists "own push subs" on public.push_subs;
+create policy "own push subs" on public.push_subs for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Private settings only the server function can read: its notification keys (made on first use) and the
+-- key the hourly scheduler uses to prove it's the scheduler. No policies = no access for anyone signed in.
+create table if not exists public.server_config (key text primary key, value text not null);
+alter table public.server_config enable row level security;
+revoke all on public.server_config from anon, authenticated;
+insert into public.server_config (key, value)
+  values ('cron_key', replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''))
+  on conflict (key) do nothing;
+
+-- The hourly run: Supabase's scheduler (pg_cron) calls the server function (through pg_net) at 5 past every hour.
+-- If your project refuses to switch these on from here, turn on "pg_cron" and "pg_net" in Database › Extensions
+-- (or Integrations › Cron), then run this file again. Everything above still works either way.
+do $$ begin
+  create extension if not exists pg_cron;
+  create extension if not exists pg_net with schema extensions;
+exception when others then
+  raise warning 'Reminders: could not switch on pg_cron / pg_net (%). Turn them on in Database > Extensions, then run this file again.', sqlerrm;
+end $$;
+
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
+    -- Calling schedule again with the same name replaces the old job, so re-running this is safe.
+    perform cron.schedule('pocket-reminders', '5 * * * *', $job$
+      select net.http_post(
+        url := 'https://yfzvnyvmgxaoluykbzxl.supabase.co/functions/v1/transcribe',
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-pocket-cron', (select value from public.server_config where key = 'cron_key')),
+        body := '{"action":"remind"}'::jsonb,
+        timeout_milliseconds := 30000
+      );
+    $job$);
+    -- pg_net keeps a copy of each request for a few hours; signed-in users have no business reading it.
+    execute 'revoke all on all tables in schema net from anon, authenticated';
+  end if;
+end $$;

@@ -12,7 +12,6 @@ import { runOldImport } from "./importOld";
 
 // The 3D web is big (it brings a 3D engine), so it only loads the first time you open its tab.
 const RealWeb = lazy(() => import("./web/RealWeb"));
-// Empty for now: it fills from your real notes once transcription (step 3) and linking (step 6) exist.
 
 type Tab = "record" | "library" | "web" | "review" | "settings";
 const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -24,7 +23,17 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem("pocket-tab") as Tab) || "record");
+  // A reminder tap opens Pocket at #review; otherwise come back to the tab you were on.
+  const [tab, setTab] = useState<Tab>(() => (TABS.some(t => "#" + t.id === location.hash) ? location.hash.slice(1) as Tab : null) || (localStorage.getItem("pocket-tab") as Tab) || "record");
+  useEffect(() => {
+    const go = (t: unknown) => { if (TABS.some(x => x.id === t)) setTab(t as Tab) };
+    const fromHash = () => { if (location.hash) { go(location.hash.slice(1)); history.replaceState(null, "", location.pathname + location.search) } };
+    const fromSw = (e: MessageEvent) => { if (e.data?.pocket === "open") go(e.data.tab) };
+    fromHash();
+    addEventListener("hashchange", fromHash);
+    navigator.serviceWorker?.addEventListener("message", fromSw);
+    return () => { removeEventListener("hashchange", fromHash); navigator.serviceWorker?.removeEventListener("message", fromSw) };
+  }, []);
   const [online, setOnline] = useState(navigator.onLine);
   // How many ideas are waiting for a verdict (shown on the Review tab). Re-checked each minute for parked ones coming back.
   const [minute, setMinute] = useState(0);

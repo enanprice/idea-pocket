@@ -73,7 +73,7 @@ export async function downloadAudio(path: string): Promise<Blob> {
 }
 
 // Calls the server function and turns its errors into RemoteError (status 0 = no signal).
-async function callFunction(sb: SupabaseClient, body: Record<string, unknown>): Promise<unknown> {
+export async function callFunction(sb: SupabaseClient, body: Record<string, unknown>): Promise<unknown> {
   const { data, error } = await sb.functions.invoke("transcribe", { body });
   if (!error) return data;
   const res = (error as { context?: unknown }).context;

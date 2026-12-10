@@ -6,6 +6,7 @@ import { sendCode, signOut, verifyCode } from "./cloud";
 import { requestSync, useSyncState } from "./syncManager";
 import { runOldImport } from "./importOld";
 import { ECHO_EVENT } from "./Echo";
+import { InstallCard, RemindersCard } from "./Reminders";
 import type { Sensitivity } from "./recurrence";
 
 const ago = (t?: number) => {
@@ -25,6 +26,8 @@ export default function SettingsScreen() {
   return (
     <section className="settings">
       <h1>Settings</h1>
+
+      <InstallCard />
 
       <div className="card">
         <h2>Backup</h2>
@@ -52,6 +55,8 @@ export default function SettingsScreen() {
         </>)}
       </div>
 
+      <RemindersCard />
+
       <EchoCard />
 
       <StorageCard />
@@ -61,6 +66,7 @@ export default function SettingsScreen() {
         <p className="muted">Your recordings and notes are stored on this phone and, once you sign in, in your own private Supabase project. Only your account can read them. Pocket never puts AI keys in the app.</p>
         <p className="muted">To write out what you said, Pocket's server sends the recording to OpenAI and the written-out words to Anthropic (Claude) for a title. Neither uses data sent through its API to train its models by default; each may keep it for a limited time for safety checks. Pocket's server doesn't log what you said. There's a daily cap (30 transcriptions, 50 AI calls) so nothing can run up a bill.</p>
         <p className="muted">To spot ideas you keep repeating, the server also sends each idea's title and words to OpenAI once, and gets back a list of numbers describing its meaning (a fingerprint). The fingerprints are kept only on this phone; the comparing happens here too.</p>
+        <p className="muted">With reminders on, your server looks at your ideas' titles and verdicts once a day to write the nudge. The notification passes through Apple's (or Google's) push service encrypted, so they can't read it.</p>
       </div>
 
       <OldAppCard />

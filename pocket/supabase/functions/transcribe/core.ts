@@ -10,7 +10,8 @@ export const GRACE_MS = 10_000;       // phones report lengths a little loosely
 export const MAX_BYTES = 8_000_000;   // 3 minutes of phone audio is ~1-3 MB; this stops someone sending a long file
 
 export type ServerNote = { id: string; duration_ms: number; size: number; mime: string; audio_path: string; transcript: string | null; title: string | null };
-export type Kind = "transcribe" | "ai" | "embed";
+import type { Payload, Sub } from "./remind.ts";
+export type Kind = "transcribe" | "ai" | "embed" | "push";
 
 export type Deps = {
   userId: string | null;                                   // from the sign-in token; null = not signed in
@@ -26,6 +27,11 @@ export type Deps = {
   getReplies(id: string): Promise<string[]>;               // words of the idea's voice replies (step 5), oldest first
   makeNextStep(idea: { title: string; said: string; replies: string[] }): Promise<string | null>;
   save(id: string, transcript: string, title: string): Promise<void>;
+  // step 7: notifications
+  pushPublicKey(): Promise<string>;                        // the public half of the server's notification key
+  mySubs(): Promise<Sub[]>;                                // phones you've turned reminders on for
+  sendPush(sub: Sub, p: Payload): Promise<"ok" | "gone">;
+  dropSub(endpoint: string): Promise<void>;
 };
 
 export type Reply = { status: number; body: Record<string, unknown> };
@@ -57,6 +63,11 @@ export async function handle(body: unknown, deps: Deps): Promise<Reply> {
   if (!deps.userId) return { status: 401, body: { error: "Please sign in again." } };
   const b = (body || {}) as { id?: unknown; ids?: unknown; action?: unknown; title?: unknown };
   if (b.action === "embed") return embedMany(b.ids, deps);
+  if (b.action === "pushkey") {
+    try { return { status: 200, body: { publicKey: await deps.pushPublicKey() } } }
+    catch (e) { return { status: 502, body: { error: "Couldn't set up notifications: " + safeMessage(e) } } }
+  }
+  if (b.action === "testpush") return testPush(deps);
   const id = b.id;
   if (typeof id !== "string" || !id || id.length > 100) return { status: 400, body: { error: "Which note? (missing id)" } };
 
@@ -140,4 +151,19 @@ async function embedMany(rawIds: unknown, deps: Deps): Promise<Reply> {
     await deps.refundQuota("embed").catch(() => {});
     return { status: 502, body: { error: "Couldn't compare ideas: " + safeMessage(e) } };
   }
+}
+
+// Step 7: "Send a test" in Settings. Limited per day so it can't be used to spam your own phone.
+async function testPush(deps: Deps): Promise<Reply> {
+  const subs = await deps.mySubs();
+  if (!subs.length) return { status: 409, body: { error: "No phone has reminders turned on yet." } };
+  if (!(await deps.takeQuota("push", deps.limits.push))) return { status: 429, body: { error: "That's enough tests for today.", retryAt: nextReset() } };
+  let sent = 0, gone = 0;
+  for (const sub of subs) {
+    try {
+      if ((await deps.sendPush(sub, { title: "Pocket reminders work", body: "This is what your daily nudge will look like.", tab: "review" })) === "gone") { gone++; await deps.dropSub(sub.endpoint) }
+      else sent++;
+    } catch (e) { return { status: 502, body: { error: "Couldn't send: " + safeMessage(e) } } }
+  }
+  return { status: 200, body: { sent, gone } };
 }

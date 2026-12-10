@@ -9,6 +9,7 @@ import { requestSync } from "./syncManager";
 import Player from "./Player";
 import { Echo, EchoMark, useEchoes } from "./Echo";
 import { oncePerEcho } from "./recurrence";
+import { StepOut } from "./Reminders";
 
 const clock = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
 const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
@@ -154,6 +155,7 @@ function DoingItem({ note }: { note: Note }) {
             {note.nextStep && <button className="btn primary small-btn" onClick={tick}>Done ✓</button>}
             <button className="linkish" onClick={() => setEditing(true)}>{note.nextStep ? "Change step" : "Add a first step"}</button>
           </div>
+          <StepOut note={note} />
         </>
       )}
     </div>

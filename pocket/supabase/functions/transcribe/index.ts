@@ -7,10 +7,15 @@
 // TRANSCRIBE_MODEL (default gpt-transcribe), TITLE_MODEL (default claude-opus-5-5),
 // DAILY_EMBED_CALLS (default 40, each covers up to 50 notes), EMBED_MODEL (default text-embedding-3-small).
 // With { action: "embed", ids } it returns a "meaning fingerprint" per note, for spotting repeats (step 6).
+// With { action: "pushkey" | "testpush" } it handles notifications (step 7). Once an hour Supabase's scheduler calls it with
+// { action: "remind" } and a private key (see schema.sql); that sends the daily nudges (remind.ts). The notification keys
+// are made here on first use and kept in the private server_config table, so there's nothing extra to set up.
 // The decisions are in core.ts. This file only connects the real services. It never logs what you said.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk@1";
+import * as webpush from "jsr:@negrel/webpush@0.5";
 import { handle, safeMessage, type Deps, type Kind } from "./core.ts";
+import { runReminders, sameKey, type Payload, type Sub } from "./remind.ts";
 
 const env = (k: string) => Deno.env.get(k) || "";
 // Supabase provides these. Newer projects also expose the new-style keys as JSON lists; use whichever exists.
@@ -20,7 +25,8 @@ const PUBLIC_KEY = pick("SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEYS");
 const SECRET_KEY = pick("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS");
 const TRANSCRIBE_MODEL = env("TRANSCRIBE_MODEL") || "gpt-transcribe";
 const TITLE_MODEL = env("TITLE_MODEL") || "claude-opus-5-5";
-const LIMITS: Record<Kind, number> = { transcribe: Number(env("DAILY_TRANSCRIPTIONS")) || 30, ai: Number(env("DAILY_AI_CALLS")) || 50, embed: Number(env("DAILY_EMBED_CALLS")) || 40 };
+const LIMITS: Record<Kind, number> = { transcribe: Number(env("DAILY_TRANSCRIPTIONS")) || 30, ai: Number(env("DAILY_AI_CALLS")) || 50, embed: Number(env("DAILY_EMBED_CALLS")) || 40, push: 10 };
+const APP_URL = env("APP_URL") || "https://enanprice.github.io/idea-pocket/"; // who's sending, for Apple's and Google's push services
 const EMBED_MODEL = env("EMBED_MODEL") || "text-embedding-3-small";
 
 const CORS = {
@@ -30,7 +36,7 @@ const CORS = {
 };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const admin = createClient(URL_, SECRET_KEY, { auth: { persistSession: false } }); // only used for the daily counts
+const admin = createClient(URL_, SECRET_KEY, { auth: { persistSession: false } }); // daily counts, notification keys, the hourly run
 const anthropic = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
 
 async function transcribe(audio: Blob, filename: string): Promise<string> {
@@ -61,6 +67,56 @@ async function embed(texts: string[]): Promise<number[][]> {
   }
   const j = await r.json() as { data: { index: number; embedding: number[] }[] };
   return j.data.sort((a, b) => a.index - b.index).map(d => d.embedding);
+}
+
+// Step 7: the server's notification keys. Made once, on first use, and kept in server_config (only this function can read it).
+const config = async (key: string) => {
+  const { data, error } = await admin.from("server_config").select("value").eq("key", key).maybeSingle();
+  if (error) throw new Error("Run supabase/schema.sql again (" + error.message + ")");
+  return data?.value as string | undefined;
+};
+async function loadVapid(): Promise<CryptoKeyPair> {
+  let v = await config("vapid");
+  if (!v) {
+    const fresh = JSON.stringify(await webpush.exportVapidKeys(await webpush.generateVapidKeys({ extractable: true })));
+    const { error } = await admin.from("server_config").upsert({ key: "vapid", value: fresh }, { onConflict: "key", ignoreDuplicates: true });
+    if (error) throw new Error("Run supabase/schema.sql again (" + error.message + ")");
+    v = await config("vapid"); // if two requests raced, both use whichever was saved first
+  }
+  return await webpush.importVapidKeys(JSON.parse(v!), { extractable: true });
+}
+let pushServer: Promise<webpush.ApplicationServer> | null = null;
+const getPushServer = () => (pushServer ??= loadVapid()
+  .then(vapidKeys => webpush.ApplicationServer.new({ contactInformation: APP_URL, vapidKeys }))
+  .catch(e => { pushServer = null; throw e }));
+
+async function sendPush(sub: Sub, p: Payload): Promise<"ok" | "gone"> {
+  const server = await getPushServer();
+  try {
+    await server.subscribe({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } })
+      .pushTextMessage(JSON.stringify(p), { ttl: 6 * 3600, topic: "pocket-daily" }); // a newer nudge replaces an unseen one
+    return "ok";
+  } catch (e) {
+    if (e instanceof webpush.PushMessageError && (e.isGone() || e.response.status === 404)) return "gone";
+    throw e;
+  }
+}
+
+// The hourly run. Only Supabase's scheduler has the key (it's made by schema.sql and never leaves the database).
+async function remind(req: Request): Promise<Response> {
+  if (!sameKey(req.headers.get("x-pocket-cron") || "", (await config("cron_key")) || "")) return json(401, { error: "Not the scheduler." });
+  const out = await runReminders({
+    async listSubs() { const { data, error } = await admin.from("push_subs").select("endpoint,user_id,p256dh,auth,hour,tz,last_sent"); if (error) throw error; return data || [] },
+    async notesFor(uid) {
+      const { data, error } = await admin.from("notes").select("title,transcript,created_at,reply_to,decision,decided_at,park_until,next_step,done_at").eq("user_id", uid);
+      if (error) throw error; return data || [];
+    },
+    send: sendPush,
+    async markSent(endpoint, day) { await admin.from("push_subs").update({ last_sent: day }).eq("endpoint", endpoint) },
+    async dropSub(endpoint) { await admin.from("push_subs").delete().eq("endpoint", endpoint) }
+  });
+  console.log("reminders", JSON.stringify(out)); // counts only
+  return json(200, out);
 }
 
 // Models that can hand a refused request to another model automatically (Haiku can't).
@@ -114,6 +170,8 @@ Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json(405, { error: "Use POST" });
   try {
+    const body = await req.json().catch(() => null) as { action?: unknown } | null;
+    if (body?.action === "remind") return await remind(req);
     const auth = req.headers.get("Authorization") || "";
     const token = auth.replace(/^Bearer\s+/i, "");
     // A client that acts as you, so the database's own rules decide what you can see.
@@ -152,9 +210,13 @@ Deno.serve(async req => {
       async save(id, transcript, title) {
         const { error } = await user.from("notes").update({ transcript, title, updated_at: new Date().toISOString() }).eq("id", id);
         if (error) throw error;
-      }
+      },
+      async pushPublicKey() { return webpush.exportApplicationServerKey((await getPushServer()).vapidKeys) },
+      async mySubs() { const { data, error } = await user.from("push_subs").select("endpoint,user_id,p256dh,auth,hour,tz,last_sent"); if (error) throw error; return data || [] },
+      sendPush,
+      async dropSub(endpoint) { await user.from("push_subs").delete().eq("endpoint", endpoint) }
     };
-    const out = await handle(await req.json().catch(() => null), deps);
+    const out = await handle(body, deps);
     if (out.status >= 500) console.error("transcribe failed", out.status, out.body.error); // the reason only, never the words
     return json(out.status, out.body);
   } catch (e) {

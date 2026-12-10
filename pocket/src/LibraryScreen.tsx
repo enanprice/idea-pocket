@@ -9,6 +9,7 @@ import { DECISION_LABEL, DecideButtons, NextStep, Replies, ReplyButton } from ".
 import { requestSync } from "./syncManager";
 import { useSyncState } from "./syncManager";
 import { Echo, EchoMark, useEchoes } from "./Echo";
+import { StepOut } from "./Reminders";
 
 const PAGE = 100;
 const clock = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
@@ -195,7 +196,7 @@ function NoteSheet({ note, topics, onClose, group }: { note: Note; topics: { id:
         <div className="sheet-decide">
           <p className="sheet-label">{note.decision ? <>Verdict: <b className={"tag " + note.decision}>{DECISION_LABEL[note.decision]}</b>{note.decision === "park" && note.parkUntil ? ` until ${new Date(note.parkUntil).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}{note.doneAt ? " · first step done ✓" : ""}</> : "No verdict yet"}</p>
           <DecideButtons note={note} />
-          {note.decision === "do" && <NextStep note={note} />}
+          {note.decision === "do" && <><NextStep note={note} /><StepOut note={note} /></>}
           {note.decision && <button className="linkish" onClick={async () => { await editNote(db, note.id, { decision: undefined, decidedAt: undefined, parkUntil: undefined, doneAt: undefined }); requestSync() }}>Clear the verdict (back to Review)</button>}
         </div>
 
