@@ -113,6 +113,14 @@ insert into public.server_config (key, value)
   values ('cron_key', replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''))
   on conflict (key) do nothing;
 
+-- Who may touch which table. Newer Supabase projects don't hand these out automatically, so they're spelled out here.
+-- Row-level security (above) still decides WHICH rows: signed-in people only ever reach their own.
+-- service_role is the server function's own key; it never leaves Supabase.
+grant select, insert, update, delete on public.notes, public.topics, public.push_subs to authenticated, service_role;
+grant select on public.usage to authenticated;
+grant select, insert, update, delete on public.usage to service_role;
+grant select, insert, update on public.server_config to service_role;
+
 -- The hourly run: Supabase's scheduler (pg_cron) calls the server function (through pg_net) at 5 past every hour.
 -- If your project refuses to switch these on from here, turn on "pg_cron" and "pg_net" in Database › Extensions
 -- (or Integrations › Cron), then run this file again. Everything above still works either way.

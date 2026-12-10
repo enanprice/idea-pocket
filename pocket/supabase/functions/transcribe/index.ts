@@ -104,7 +104,9 @@ async function sendPush(sub: Sub, p: Payload): Promise<"ok" | "gone"> {
 
 // The hourly run. Only Supabase's scheduler has the key (it's made by schema.sql and never leaves the database).
 async function remind(req: Request): Promise<Response> {
-  if (!sameKey(req.headers.get("x-pocket-cron") || "", (await config("cron_key")) || "")) return json(401, { error: "Not the scheduler." });
+  let key = "";
+  try { key = (await config("cron_key")) || "" } catch (e) { console.error("reminders: can't read settings", safeMessage(e)); return json(503, { error: "Not ready." }) } // no details for strangers
+  if (!sameKey(req.headers.get("x-pocket-cron") || "", key)) return json(401, { error: "Not the scheduler." });
   const out = await runReminders({
     async listSubs() { const { data, error } = await admin.from("push_subs").select("endpoint,user_id,p256dh,auth,hour,tz,last_sent"); if (error) throw error; return data || [] },
     async notesFor(uid) {
