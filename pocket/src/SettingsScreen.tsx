@@ -5,6 +5,8 @@ import { db } from "./db";
 import { sendCode, signOut, verifyCode } from "./cloud";
 import { requestSync, useSyncState } from "./syncManager";
 import { runOldImport } from "./importOld";
+import { ECHO_EVENT } from "./Echo";
+import type { Sensitivity } from "./recurrence";
 
 const ago = (t?: number) => {
   if (!t) return "never";
@@ -38,6 +40,7 @@ export default function SettingsScreen() {
           {sync.last?.schemaOld && <p className="warn-box">Your Supabase tables are from before Review existed. In Supabase › SQL Editor, paste <code>supabase/schema.sql</code> and press Run once. Until then, verdicts, first steps and replies stay on this phone (notes still back up).</p>}
           {unwritten.length > 0 && <p className="status-line"><span className="dot wait" /> {unwritten.length} waiting to be written out</p>}
           {tProblem && <p className="warn-box">Writing out: {tProblem.replace(/\.?$/, ".")} Pocket will try again{/limit/i.test(tProblem) ? " when the daily count resets (midnight UTC)" : ""}.</p>}
+          {sync.last?.eError && /limit/i.test(sync.last.eError) && <p className="muted small">Spotting repeats has hit today's limit; it carries on after midnight UTC.</p>}
           {failing?.syncError && <p className="warn-box">Last upload problem: {failing.syncError}. Pocket will keep trying.</p>}
           {sync.lastError && !failing && <p className="warn-box">Last sync problem: {sync.lastError}</p>}
           <div className="row">
@@ -49,12 +52,15 @@ export default function SettingsScreen() {
         </>)}
       </div>
 
+      <EchoCard />
+
       <StorageCard />
 
       <div className="card">
         <h2>Privacy</h2>
         <p className="muted">Your recordings and notes are stored on this phone and, once you sign in, in your own private Supabase project. Only your account can read them. Pocket never puts AI keys in the app.</p>
         <p className="muted">To write out what you said, Pocket's server sends the recording to OpenAI and the written-out words to Anthropic (Claude) for a title. Neither uses data sent through its API to train its models by default; each may keep it for a limited time for safety checks. Pocket's server doesn't log what you said. There's a daily cap (30 transcriptions, 50 AI calls) so nothing can run up a bill.</p>
+        <p className="muted">To spot ideas you keep repeating, the server also sends each idea's title and words to OpenAI once, and gets back a list of numbers describing its meaning (a fingerprint). The fingerprints are kept only on this phone; the comparing happens here too.</p>
       </div>
 
       <OldAppCard />
@@ -142,6 +148,23 @@ function OldAppCard() {
       </p>
       {msg && <p className="status-line">{msg}</p>}
       <button className="btn" onClick={run} disabled={busy}>{busy ? "Checking…" : "Check for old notes"}</button>
+    </div>
+  );
+}
+
+// Step 6: how alike two ideas must be to count as the same one said again.
+function EchoCard() {
+  const [v, setV] = useState<Sensitivity>(() => (localStorage.getItem("pocket-echo") as Sensitivity) || "normal");
+  const fingerprinted = useLiveQuery(() => db.vectors.count(), [], 0);
+  const change = (x: Sensitivity) => { localStorage.setItem("pocket-echo", x); setV(x); window.dispatchEvent(new Event(ECHO_EVENT)) };
+  return (
+    <div className="card">
+      <h2>Repeats</h2>
+      <p className="muted">Pocket points out ideas you've said more than once, even in different words. If it's matching things that aren't really the same, make it stricter; if it misses obvious repeats, looser. (You can also tap "Not the same idea" on any match.)</p>
+      <div className="seg" role="radiogroup" aria-label="How alike counts as the same idea">
+        {(["strict", "normal", "loose"] as const).map(x => <button key={x} role="radio" aria-checked={v === x} className={"chip" + (v === x ? " on" : "")} onClick={() => change(x)}>{x[0].toUpperCase() + x.slice(1)}</button>)}
+      </div>
+      <p className="muted small">{fingerprinted} idea{fingerprinted === 1 ? "" : "s"} checked so far. New ones are checked when they're backed up and written out.</p>
     </div>
   );
 }

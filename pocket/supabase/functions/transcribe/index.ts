@@ -4,7 +4,9 @@
 //
 // The AI keys live only here, as Supabase secrets: OPENAI_API_KEY and ANTHROPIC_API_KEY.
 // Optional secrets: DAILY_TRANSCRIPTIONS (default 30), DAILY_AI_CALLS (default 50),
-// TRANSCRIBE_MODEL (default gpt-transcribe), TITLE_MODEL (default claude-opus-5-5).
+// TRANSCRIBE_MODEL (default gpt-transcribe), TITLE_MODEL (default claude-opus-5-5),
+// DAILY_EMBED_CALLS (default 40, each covers up to 50 notes), EMBED_MODEL (default text-embedding-3-small).
+// With { action: "embed", ids } it returns a "meaning fingerprint" per note, for spotting repeats (step 6).
 // The decisions are in core.ts. This file only connects the real services. It never logs what you said.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk@1";
@@ -18,7 +20,8 @@ const PUBLIC_KEY = pick("SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEYS");
 const SECRET_KEY = pick("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS");
 const TRANSCRIBE_MODEL = env("TRANSCRIBE_MODEL") || "gpt-transcribe";
 const TITLE_MODEL = env("TITLE_MODEL") || "claude-opus-5-5";
-const LIMITS: Record<Kind, number> = { transcribe: Number(env("DAILY_TRANSCRIPTIONS")) || 30, ai: Number(env("DAILY_AI_CALLS")) || 50 };
+const LIMITS: Record<Kind, number> = { transcribe: Number(env("DAILY_TRANSCRIPTIONS")) || 30, ai: Number(env("DAILY_AI_CALLS")) || 50, embed: Number(env("DAILY_EMBED_CALLS")) || 40 };
+const EMBED_MODEL = env("EMBED_MODEL") || "text-embedding-3-small";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*", // safe: every request still needs your sign-in token
@@ -42,6 +45,22 @@ async function transcribe(audio: Blob, filename: string): Promise<string> {
     throw new Error(`OpenAI ${r.status}${j?.error?.message ? ": " + j.error.message : ""}`);
   }
   return String(((await r.json()) as { text?: string }).text ?? "");
+}
+
+// Step 6: one fingerprint per text, 512 numbers each (plenty for comparing ideas, and small to keep on a phone).
+async function embed(texts: string[]): Promise<number[][]> {
+  const key = env("OPENAI_API_KEY");
+  if (!key) throw new Error("OPENAI_API_KEY isn't set in Supabase secrets");
+  const r = await fetch("https://api.openai.com/v1/embeddings", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: EMBED_MODEL, input: texts, dimensions: 512 })
+  });
+  if (!r.ok) {
+    const j = await r.json().catch(() => null) as { error?: { message?: string } } | null;
+    throw new Error(`OpenAI ${r.status}${j?.error?.message ? ": " + j.error.message : ""}`);
+  }
+  const j = await r.json() as { data: { index: number; embedding: number[] }[] };
+  return j.data.sort((a, b) => a.index - b.index).map(d => d.embedding);
 }
 
 // Models that can hand a refused request to another model automatically (Haiku can't).
@@ -118,6 +137,11 @@ Deno.serve(async req => {
       },
       transcribe,
       async makeTitle(t) { try { return await makeTitle(t) } catch (e) { console.error("title failed", safeMessage(e)); throw e } },
+      async getTexts(ids) {
+        const { data, error } = await user.from("notes").select("id,title,transcript").in("id", ids);
+        if (error) throw error; return data || [];
+      },
+      embed,
       async getReplies(id) {
         // needs the step 5 columns; without them there are simply no replies on the server
         const { data, error } = await user.from("notes").select("transcript,created_at").eq("reply_to", id).order("created_at");

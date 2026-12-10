@@ -28,7 +28,8 @@ export type Note = {
   noLocalAudio?: boolean; // came down from the server; the audio is fetched when you play it
   transcript?: string; // what you said, written out by the server (step 3)
   title?: string;
-  tAttempts?: number;  // failed transcription tries in a row
+  tAttempts?: number;
+  eNextTryAt?: number; // step 6: when to try fingerprinting this idea again (after a failure or today's limit)  // failed transcription tries in a row
   tNextTryAt?: number; // don't ask the server to write it out again before this
   tError?: string;     // why the last transcription failed
   dirty?: number;      // changed on this phone (title, topic) since the server last heard; when it changed
@@ -46,6 +47,10 @@ export type Decision = "do" | "park" | "kill";
 export type Audio = { id: string; blob: Blob };
 export type Topic = { id: string; name: string; createdAt: number };
 export type Deletion = { id: string; remotePath?: string };
+// Step 6: an idea's "meaning fingerprint" (512 numbers from OpenAI), and how alike two ideas are (0 to 1).
+// Both stay on this phone; the server never stores them. `linked` = already compared with every other idea.
+export type Vector = { id: string; v: number[]; linked?: 0 | 1 };
+export type Link = { key: string; a: string; b: string; sim: number; rejected?: 1 }; // key = "a|b" with a < b
 export type DraftChunk = { seq?: number; draftId: string; startedAt: number; mime: string; topicId: string | null; replyTo?: string; blob: Blob };
 
 export class PocketDB extends Dexie {
@@ -54,6 +59,8 @@ export class PocketDB extends Dexie {
   topics!: EntityTable<Topic, "id">;
   drafts!: EntityTable<DraftChunk, "seq">;
   deletions!: EntityTable<Deletion, "id">;
+  vectors!: EntityTable<Vector, "id">;
+  links!: EntityTable<Link, "key">;
   constructor(name = "pocket") {
     super(name);
     this.version(1).stores({
@@ -63,6 +70,7 @@ export class PocketDB extends Dexie {
       drafts: "++seq, draftId"
     });
     this.version(2).stores({ deletions: "id" }); // step 2: remember deletions until the server has them
+    this.version(3).stores({ vectors: "id", links: "key, a, b" }); // step 6: spotting repeats
   }
 }
 
@@ -85,13 +93,15 @@ export async function saveRecording(d: PocketDB, r: { blob: Blob; mime: string; 
 // (otherwise the next sync would bring it straight back).
 // Deleting an idea deletes its voice replies too.
 export async function deleteNote(d: PocketDB, id: string) {
-  await d.transaction("rw", d.notes, d.audio, d.deletions, async () => {
+  await d.transaction("rw", [d.notes, d.audio, d.deletions, d.vectors, d.links], async () => {
     const replies = await d.notes.filter(n => n.replyTo === id).toArray();
     for (const n of [await d.notes.get(id), ...replies]) {
       if (!n) continue;
       if (n.status !== "local") await d.deletions.put({ id: n.id, remotePath: n.remotePath });
       await d.notes.delete(n.id); await d.audio.delete(n.id);
     }
+    await d.vectors.delete(id);
+    await d.links.where("a").equals(id).delete(); await d.links.where("b").equals(id).delete();
   });
 }
 

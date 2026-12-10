@@ -10,7 +10,7 @@ export const GRACE_MS = 10_000;       // phones report lengths a little loosely
 export const MAX_BYTES = 8_000_000;   // 3 minutes of phone audio is ~1-3 MB; this stops someone sending a long file
 
 export type ServerNote = { id: string; duration_ms: number; size: number; mime: string; audio_path: string; transcript: string | null; title: string | null };
-export type Kind = "transcribe" | "ai";
+export type Kind = "transcribe" | "ai" | "embed";
 
 export type Deps = {
   userId: string | null;                                   // from the sign-in token; null = not signed in
@@ -21,6 +21,8 @@ export type Deps = {
   downloadAudio(path: string): Promise<Blob>;
   transcribe(audio: Blob, filename: string): Promise<string>;
   makeTitle(transcript: string): Promise<string | null>;
+  getTexts(ids: string[]): Promise<{ id: string; title: string | null; transcript: string | null }[]>; // your own notes only
+  embed(texts: string[]): Promise<number[][]>;             // step 6: a "meaning fingerprint" per text
   getReplies(id: string): Promise<string[]>;               // words of the idea's voice replies (step 5), oldest first
   makeNextStep(idea: { title: string; said: string; replies: string[] }): Promise<string | null>;
   save(id: string, transcript: string, title: string): Promise<void>;
@@ -53,7 +55,8 @@ export const safeMessage = (e: unknown) => String((e as { message?: string })?.m
 
 export async function handle(body: unknown, deps: Deps): Promise<Reply> {
   if (!deps.userId) return { status: 401, body: { error: "Please sign in again." } };
-  const b = (body || {}) as { id?: unknown; action?: unknown; title?: unknown };
+  const b = (body || {}) as { id?: unknown; ids?: unknown; action?: unknown; title?: unknown };
+  if (b.action === "embed") return embedMany(b.ids, deps);
   const id = b.id;
   if (typeof id !== "string" || !id || id.length > 100) return { status: 400, body: { error: "Which note? (missing id)" } };
 
@@ -113,4 +116,28 @@ export function cleanStep(t: unknown): string | null {
   if (typeof t !== "string") return null;
   const s = t.replace(/\s+/g, " ").trim().replace(/^["'“‘-]+|["'”’]+$/g, "").trim();
   return s ? s.slice(0, 200) : null;
+}
+
+// Step 6: fingerprints for spotting ideas you keep coming back to. Up to 50 notes per call; one call counts once.
+// Nothing is saved here: the phone keeps the fingerprints and does the comparing (so it works offline).
+export const MAX_EMBED = 50, EMBED_CHARS = 4000;
+export const embedText = (n: { title: string | null; transcript: string | null }) =>
+  ((n.title ? n.title + ". " : "") + (n.transcript || "")).replace(/\s+/g, " ").trim().slice(0, EMBED_CHARS);
+const round = (x: number) => Math.round(x * 1e4) / 1e4; // 4 decimals is plenty, and keeps the reply small
+
+async function embedMany(rawIds: unknown, deps: Deps): Promise<Reply> {
+  if (!Array.isArray(rawIds) || !rawIds.length || rawIds.length > MAX_EMBED || !rawIds.every(x => typeof x === "string" && x.length <= 100))
+    return { status: 400, body: { error: `Send between 1 and ${MAX_EMBED} note ids.` } };
+  const notes = (await deps.getTexts(rawIds as string[])).filter(n => (n.transcript || "").trim());
+  if (!notes.length) return { status: 200, body: { vectors: {} } };
+  if (!(await deps.takeQuota("embed", deps.limits.embed)))
+    return { status: 429, body: { error: "Today's limit for spotting repeats is used up.", retryAt: nextReset() } };
+  try {
+    const vs = await deps.embed(notes.map(embedText));
+    if (vs.length !== notes.length) throw new Error("the fingerprints didn't match the notes");
+    return { status: 200, body: { vectors: Object.fromEntries(notes.map((n, i) => [n.id, vs[i].map(round)])) } };
+  } catch (e) {
+    await deps.refundQuota("embed").catch(() => {});
+    return { status: 502, body: { error: "Couldn't compare ideas: " + safeMessage(e) } };
+  }
 }

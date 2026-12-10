@@ -1,4 +1,5 @@
 // The Record screen: one big button. Tap to start, tap again to save to this phone. Works with no signal.
+import { Echo, useEchoes } from "./Echo";
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { addTopic, db, deleteNote, recoverDrafts, saveRecording, type Note } from "./db";
@@ -119,6 +120,7 @@ function SavedCard({ note, topic, onUndo }: { note: Note; topic: string; onUndo:
   const [playing, setPlaying] = useState(false);
   const live = useLiveQuery(() => db.notes.get(note.id), [note.id]);
   const sync = useSyncState();
+  const group = useEchoes().get(note.id); // appears a moment after it's written out, if you've said it before
   const where = !live || live.status === "local" ? (sync.configured && sync.signedIn ? (sync.running ? "uploading…" : "waiting to upload") : "only on this phone")
     : live.status === "uploaded" ? (live.tError ? "backed up ✓ · will write it out later" : "backed up ✓ · writing it out…")
     : "backed up ✓";
@@ -144,6 +146,7 @@ function SavedCard({ note, topic, onUndo }: { note: Note; topic: string; onUndo:
         <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>
         <button className="undo" onClick={onUndo}>Undo</button>
       </div>
+      {live && group && <Echo note={live} group={group} compact />}
       {live?.status === "transcribed" && (
         <details className="said">
           <summary>What you said</summary>

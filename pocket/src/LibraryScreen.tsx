@@ -8,6 +8,7 @@ import Player from "./Player";
 import { DECISION_LABEL, DecideButtons, NextStep, Replies, ReplyButton } from "./Decide";
 import { requestSync } from "./syncManager";
 import { useSyncState } from "./syncManager";
+import { Echo, EchoMark, useEchoes } from "./Echo";
 
 const PAGE = 100;
 const clock = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
@@ -26,6 +27,7 @@ type Filter = "all" | "unsorted" | string;
 
 export default function LibraryScreen() {
   const all = useLiveQuery(() => db.notes.orderBy("createdAt").reverse().toArray(), [], undefined);
+  const echoes = useEchoes();
   // Voice replies aren't ideas of their own: hide them, but let search find an idea by what you said in its replies.
   const { notes, replyText } = useMemo(() => {
     const replyText = new Map<string, string>();
@@ -97,6 +99,7 @@ export default function LibraryScreen() {
                       {!n.noAudio && ` · ${clock(n.durationMs)}`}
                       {filter === "all" && ` · ${topicName(n.topicId)}`}
                       {n.decision && <span className={"tag " + n.decision}>{DECISION_LABEL[n.decision]}</span>}
+                      {echoes.has(n.id) && <EchoMark n={echoes.get(n.id)!.length} />}
                       {n.status === "local" && <span className="pip wait" title="Not backed up yet" />}
                     </span>
                   </button>
@@ -108,7 +111,7 @@ export default function LibraryScreen() {
         </>
       )}
 
-      {openNote && <NoteSheet note={openNote} topics={topics} onClose={close} />}
+      {openNote && <NoteSheet note={openNote} topics={topics} onClose={close} group={echoes.get(openNote.id)} />}
     </section>
   );
 }
@@ -131,7 +134,7 @@ function ImportedNote() {
 }
 
 // The full view of one note: play it, read what you said, rename, move, delete.
-function NoteSheet({ note, topics, onClose }: { note: Note; topics: { id: string; name: string }[]; onClose: () => void }) {
+function NoteSheet({ note, topics, onClose, group }: { note: Note; topics: { id: string; name: string }[]; onClose: () => void; group?: Note[] }) {
   const sync = useSyncState();
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState("");
@@ -175,6 +178,8 @@ function NoteSheet({ note, topics, onClose }: { note: Note; topics: { id: string
             <p>{note.transcript || "Nothing heard."}</p>
           </details>
         )}
+
+        {group && <Echo note={note} group={group} timeline />}
 
         {(note.idea || note.why) && (
           <div className="old-sum">

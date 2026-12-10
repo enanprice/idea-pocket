@@ -195,3 +195,33 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet-decide { display: grid; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); }
 .sheet-label { margin: 0; color: var(--muted); }
 code { font-size: .9em; }
+
+/* Step 6: echoes. Deliberately a different voice from the rest of the app: warm amber, serif italic, rippling rings. */
+.echo { --amber: #f4b860; margin: 6px 0 2px; padding: 12px 14px; border-radius: 14px; color: #f6dfb8;
+  background: radial-gradient(120% 140% at 0% 0%, #3a2a12 0%, #1d1710 55%, #16130f 100%); border: 1px solid #4a3518; }
+.echo-line { margin: 0; display: flex; gap: 10px; align-items: flex-start; font: italic 17px/1.4 ui-serif, "New York", Georgia, serif; }
+.echo-line .rings { flex: none; margin-top: 3px; color: var(--amber); }
+.rings circle:nth-child(2) { animation: ripple 2.8s ease-out infinite; transform-origin: center; }
+.rings circle:nth-child(3) { animation: ripple 2.8s ease-out .5s infinite; transform-origin: center; }
+@keyframes ripple { 0% { opacity: .9; transform: scale(.7) } 70%, 100% { opacity: .15; transform: scale(1.05) } }
+.echo-times { list-style: none; margin: 10px 0 0; padding: 0 0 0 9px; border-left: 1px dashed #6b4d22; display: grid; gap: 6px; font-size: 14px; }
+.echo-times li { position: relative; display: flex; gap: 10px; padding-left: 12px; }
+.echo-times li::before { content: ""; position: absolute; left: -13px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: #6b4d22; }
+.echo-times li.this::before { background: var(--amber); box-shadow: 0 0 0 3px #f4b86033; }
+.echo-when { flex: none; width: 52px; color: #b8956a; font-variant-numeric: tabular-nums; }
+.echo-what { color: #f1e4cf; }
+.echo-what i { color: #b8956a; }
+.echo-times li.this .echo-what { font-style: italic; color: var(--amber); }
+.echo .echo-wrong { margin-top: 8px; color: #b8956a; font-size: 14px; }
+.echo-mark { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; color: #f4b860; font: italic 600 13px ui-serif, "New York", Georgia, serif; vertical-align: 1px; }
+.echo-together { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; color: #f6dfb8; font: italic 15px ui-serif, "New York", Georgia, serif; }
+.echo-together input { width: 20px; height: 20px; accent-color: #f4b860; }
+.echo-section summary h3 { color: #f4b860; font-family: ui-serif, "New York", Georgia, serif; font-style: italic; }
+.echo-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.echo-row b { font-weight: 600; }
+.seg { display: flex; gap: 8px; margin: 10px 0 6px; }
+.seg .chip.on { background: #f4b860; border-color: #f4b860; color: #1a1408; }
+@media (prefers-reduced-motion: reduce) { .rings circle { animation: none !important } }
+.echo.compact { padding: 8px 12px; margin-top: 4px; }
+.echo.compact .echo-line { font-size: 15px; gap: 8px; }
+.echo.compact .echo-line .rings { margin-top: 2px; }

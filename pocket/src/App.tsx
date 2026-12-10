@@ -1,19 +1,18 @@
 // The app shell: five screens and a bottom bar. No router, just a remembered tab.
 import { lazy, Suspense, useEffect, useState } from "react";
-import type { WebData } from "./web/types";
 import RecordScreen from "./RecordScreen";
 import SettingsScreen from "./SettingsScreen";
 import LibraryScreen from "./LibraryScreen";
 import ReviewScreen from "./ReviewScreen";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, isDue } from "./db";
+import { useEchoes } from "./Echo";
+import { oncePerEcho } from "./recurrence";
 import { runOldImport } from "./importOld";
 
 // The 3D web is big (it brings a 3D engine), so it only loads the first time you open its tab.
-const CosmicWeb = lazy(() => import("./web/CosmicWeb"));
+const RealWeb = lazy(() => import("./web/RealWeb"));
 // Empty for now: it fills from your real notes once transcription (step 3) and linking (step 6) exist.
-const NO_IDEAS: WebData = { topics: [], ideas: [], links: [], constellations: [] };
-const askLater = async () => { throw new Error("Answers arrive once Pocket is connected to Claude (step 3).") };
 
 type Tab = "record" | "library" | "web" | "review" | "settings";
 const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -30,7 +29,9 @@ export default function App() {
   // How many ideas are waiting for a verdict (shown on the Review tab). Re-checked each minute for parked ones coming back.
   const [minute, setMinute] = useState(0);
   useEffect(() => { const t = setInterval(() => setMinute(m => m + 1), 60e3); return () => clearInterval(t) }, []);
-  const due = useLiveQuery(() => db.notes.filter(n => isDue(n)).count(), [minute], 0);
+  const echoes = useEchoes();
+  const dueNotes = useLiveQuery(() => db.notes.filter(n => isDue(n)).toArray(), [minute], []);
+  const due = oncePerEcho(dueNotes, echoes).length; // an idea said three times counts once
   useEffect(() => { localStorage.setItem("pocket-tab", tab) }, [tab]);
   // First time this version opens: bring across notes from the old Idea Pocket, if this phone has any.
   useEffect(() => { if (!localStorage.getItem("pocket-old-import")) runOldImport().catch(() => {}) }, []);
@@ -45,7 +46,7 @@ export default function App() {
       {tab === "web" && (
         <div className="web-tab">
           <Suspense fallback={<p className="web-loading">Opening your web…</p>}>
-            <CosmicWeb data={NO_IDEAS} ask={askLater} />
+            <RealWeb />
           </Suspense>
         </div>
       )}

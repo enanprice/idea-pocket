@@ -2,8 +2,9 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addTopic, decide, deleteNote, editNote, isDue, PocketDB, saveRecording } from "./db";
+import { echoGroups, echoLine } from "./recurrence";
 import { playableAudio } from "./audio";
-import { backoffMs, MAX_TRANSCRIBE_PER_SYNC, RemoteError, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
+import { backoffMs, EMBED_BATCH, MAX_TRANSCRIBE_PER_SYNC, RemoteError, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
 
 // A pretend server that keeps everything in memory. `failUploads` makes audio uploads fail.
 class FakeServer implements Remote {
@@ -34,10 +35,22 @@ class FakeServer implements Remote {
     if (this.tFail === "too-long") throw new RemoteError("Too long to write out", 413, undefined, true);
     if (this.tFail === "broken") throw new RemoteError("Transcription failed: OpenAI 500", 502);
     const n = this.notes.get(id)!;
-    n.transcript = "I should build a pocket for ideas"; n.title = "Idea pocket";
+    n.transcript = this.said.shift() ?? "I should build a pocket for ideas"; n.title = "Idea pocket";
     return { transcript: n.transcript, title: n.title };
   }
+  said: string[] = []; // what the next recordings "said", in order
+  // fingerprints: a crude stand-in for OpenAI's, one number per word in WORDS, so shared words = alike.
+  eFail: false | "network" | "limit" = false; eCalls: string[][] = [];
+  async embed(ids: string[]) {
+    this.eCalls.push(ids);
+    if (this.eFail === "network") throw new RemoteError("Couldn't reach the server", 0);
+    if (this.eFail === "limit") throw new RemoteError("Today's limit for spotting repeats is used up.", 429, 86_400_000);
+    const out: Record<string, number[]> = {};
+    for (const id of ids) { const t = this.notes.get(id)?.transcript; if (t) out[id] = WORDS.map(w => (t.toLowerCase().includes(w) ? 1 : 0)) }
+    return out;
+  }
 }
+const WORDS = ["boat", "van", "sell", "coffee", "market", "app", "pocket", "ideas", "build", "garden"];
 
 let d: PocketDB, server: FakeServer, n = 0;
 beforeEach(() => { d = new PocketDB("sync-" + n++); server = new FakeServer() });
@@ -330,5 +343,77 @@ describe("one sync at a time", () => {
     const [a, b] = await Promise.all([run(), run()]);
     expect([a, b, runs]).toEqual([1, 1, 1]);
     expect(await run()).toBe(2); // a new one can start after
+  });
+});
+
+describe("spotting repeats (step 6)", () => {
+  const say = async (...texts: string[]) => { server.said.push(...texts); const out = []; for (const [i] of texts.entries()) out.push(await record(1000 + i)); return out };
+
+  it("fingerprints written-out ideas, not replies, and links the ones that are alike", async () => {
+    const [a, b, c] = await say("sell the van, buy a boat", "honestly I should sell the van and get a boat", "plant a garden");
+    const reply = await saveRecording(d, { blob: new Blob(["v"], { type: "audio/mp4" }), mime: "audio/mp4", startedAt: 5000, durationMs: 1000, topicId: null, replyTo: a.id });
+    const r = await syncOnce(d, server, "u");
+    expect(r.embedded).toBe(3);
+    expect(server.eCalls.flat()).not.toContain(reply.id);
+    expect(await d.vectors.count()).toBe(3);
+    const groups = echoGroups(await d.notes.toArray(), await d.links.toArray());
+    expect(groups.get(b.id)!.map(n => n.id)).toEqual([a.id, b.id]);
+    expect(groups.has(c.id)).toBe(false);
+    // nothing new: no more calls, nothing re-compared
+    server.eCalls = [];
+    expect((await syncOnce(d, server, "u")).linked).toBe(0);
+    expect(server.eCalls).toEqual([]);
+  });
+
+  it("a new idea is compared with the old ones", async () => {
+    const [a] = await say("sell the van, buy a boat");
+    await syncOnce(d, server, "u");
+    server.said.push("boat. van. sell. now.");
+    const b = await record(9000);
+    await syncOnce(d, server, "u");
+    expect(echoGroups(await d.notes.toArray(), await d.links.toArray()).get(a.id)!.map(n => n.id)).toEqual([a.id, b.id]);
+  });
+
+  it("asks in batches of 50, at most two per sync", async () => {
+    for (let i = 0; i < 120; i++) await d.notes.put({ id: "x" + i, createdAt: i, durationMs: 0, mime: "", size: 0, topicId: null, status: "transcribed", transcript: "coffee market", noAudio: true } as never);
+    for (let i = 0; i < 120; i++) server.notes.set("x" + i, { id: "x" + i, transcript: "coffee market" } as RemoteNote);
+    await syncOnce(d, server, "u");
+    expect(server.eCalls.map(c => c.length)).toEqual([EMBED_BATCH, EMBED_BATCH]);
+    await syncOnce(d, server, "u");
+    expect(await d.vectors.count()).toBe(120);
+  });
+
+  it("waits for tomorrow when the daily limit is used up, and just tries again later with no signal", async () => {
+    await say("sell the van");
+    server.eFail = "limit";
+    const r = await syncOnce(d, server, "u", { now: 1000 });
+    expect(r.eError).toMatch(/limit/);
+    expect((await d.notes.toArray())[0].eNextTryAt).toBe(86_400_000);
+    server.eFail = false; server.eCalls = [];
+    await syncOnce(d, server, "u", { now: 2000 });
+    expect(server.eCalls).toEqual([]); // still waiting
+    server.eFail = "network";
+    await syncOnce(d, server, "u", { force: true });
+    expect(await d.vectors.count()).toBe(0);
+    server.eFail = false;
+    await syncOnce(d, server, "u", { force: true });
+    expect(await d.vectors.count()).toBe(1);
+  });
+
+  it("deleting an idea forgets its fingerprint and links", async () => {
+    const [a] = await say("sell the van, buy a boat", "sell the van and get a boat");
+    await syncOnce(d, server, "u");
+    expect(await d.links.count()).toBeGreaterThan(0);
+    await deleteNote(d, a.id);
+    expect(await d.vectors.get(a.id)).toBeUndefined();
+    expect(await d.links.where("a").equals(a.id).or("b").equals(a.id).count()).toBe(0);
+  });
+
+  it("says something about it", async () => {
+    const [a, b] = await say("sell the van, buy a boat", "sell the van and get a boat");
+    await syncOnce(d, server, "u");
+    await decide(d, a.id, "kill", { now: a.createdAt }); // killed before the second time it was said
+    const group = echoGroups(await d.notes.toArray(), await d.links.toArray()).get(b.id)!;
+    expect(echoLine(group[1], group)).toMatch(/You killed this on .*It came back anyway/);
   });
 });

@@ -7,6 +7,8 @@ import { db, decide, displayTitle, editNote, isDue, isIdea, type Decision, type 
 import { DecideButtons, NextStep, Replies, ReplyButton } from "./Decide";
 import { requestSync } from "./syncManager";
 import Player from "./Player";
+import { Echo, EchoMark, useEchoes } from "./Echo";
+import { oncePerEcho } from "./recurrence";
 
 const clock = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
 const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
@@ -18,35 +20,44 @@ export default function ReviewScreen() {
   const topicName = (id: string | null) => (id && topics.find(t => t.id === id)?.name) || "Unsorted";
   const [later, setLater] = useState<string[]>([]);           // "Not now" this visit: goes to the back of the queue
   const [planning, setPlanning] = useState<string | null>(null); // just said Do: ask for the first step before moving on
-  const [undo, setUndo] = useState<{ before: Note; d: Decision } | null>(null);
+  const [undo, setUndo] = useState<{ before: Note; d: Decision; also: Note[] } | null>(null);
+  const echoes = useEchoes();
   const undoTimer = useRef<number>(undefined);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
 
   const now = Date.now();
   const due = useMemo(() => {
-    const list = (ideas || []).filter(n => isDue(n, now));
+    const list = oncePerEcho((ideas || []).filter(n => isDue(n, now)), echoes); // said it 3 times? one card, one verdict
     return [...list.filter(n => !later.includes(n.id)), ...later.map(id => list.find(n => n.id === id)).filter((n): n is Note => !!n)];
-  }, [ideas, later]);
+  }, [ideas, later, echoes]);
   if (!ideas) return <section className="review" />;
 
   const planNote = planning ? ideas.find(n => n.id === planning) : undefined;
   const current = planNote || due[0];
-  const doing = ideas.filter(n => n.decision === "do" && !n.doneAt).reverse();
-  const done = ideas.filter(n => n.decision === "do" && n.doneAt).sort((a, b) => b.doneAt! - a.doneAt!);
-  const parked = ideas.filter(n => n.decision === "park" && !isDue(n, now)).sort((a, b) => (a.parkUntil ?? 0) - (b.parkUntil ?? 0));
-  const killed = ideas.filter(n => n.decision === "kill").reverse();
+  const once = (l: Note[]) => oncePerEcho(l, echoes);
+  const doing = once(ideas.filter(n => n.decision === "do" && !n.doneAt).reverse());
+  const done = once(ideas.filter(n => n.decision === "do" && n.doneAt).sort((a, b) => b.doneAt! - a.doneAt!));
+  const parked = once(ideas.filter(n => n.decision === "park" && !isDue(n, now)).sort((a, b) => (a.parkUntil ?? 0) - (b.parkUntil ?? 0)));
+  const killed = once(ideas.filter(n => n.decision === "kill").reverse());
+  const group = current && echoes.get(current.id);
+  const alsoDue = (group || []).filter(n => n.id !== current?.id && isDue(n, now));
+  // Ideas you keep coming back to (3+ times), biggest first, once each.
+  const knocking = [...new Set(echoes.values())].filter(g => g.length >= 3).sort((a, b) => b.length - a.length);
+  // "Review now" / "Bring back" act on every mention with the same verdict, or the next one would just take its place.
+  const reopen = async (n: Note) => { for (const x of (echoes.get(n.id) || [n]).filter(x => x.decision === n.decision)) await decide(db, x.id, undefined); requestSync() };
+  const mark = (n: Note) => echoes.has(n.id) ? <EchoMark n={echoes.get(n.id)!.length} /> : null;
 
-  const decided = (d: Decision, before: Note) => {
+  const decided = (d: Decision, before: Note, also: Note[]) => {
     setLater(l => l.filter(id => id !== before.id));
     if (d === "do") setPlanning(before.id);
     clearTimeout(undoTimer.current);
-    setUndo({ before, d });
+    setUndo({ before, d, also });
     undoTimer.current = window.setTimeout(() => setUndo(null), 6000);
   };
   const undoIt = async () => {
     if (!undo) return;
-    const b = undo.before;
-    await editNote(db, b.id, { decision: b.decision, decidedAt: b.decidedAt, parkUntil: b.parkUntil, doneAt: b.doneAt, nextStep: b.nextStep });
+    for (const b of [undo.before, ...undo.also])
+      await editNote(db, b.id, { decision: b.decision, decidedAt: b.decidedAt, parkUntil: b.parkUntil, doneAt: b.doneAt, nextStep: b.nextStep });
     requestSync(); setPlanning(null); setUndo(null);
   };
 
@@ -62,6 +73,7 @@ export default function ReviewScreen() {
           {current.decision === "park" && !planNote && <p className="rv-back">Back from parking · parked {date(current.decidedAt ?? current.createdAt)}</p>}
           <h2 className="rv-title">{displayTitle(current)}</h2>
           <p className="muted small">{date(current.createdAt)}{!current.noAudio && ` · ${clock(current.durationMs)}`} · {topicName(current.topicId)}</p>
+          {group && <Echo note={current} group={group} timeline />}
           {!current.noAudio && <Player note={current} />}
           {current.transcript !== undefined && (
             <details className="said"><summary>What you said</summary><p>{current.transcript || "Nothing heard."}</p></details>
@@ -77,7 +89,7 @@ export default function ReviewScreen() {
             </>
           ) : (
             <>
-              <DecideButtons note={current} onDecided={decided} />
+              <DecideButtons note={current} onDecided={decided} also={alsoDue} />
               {due.length > 1 && <button className="linkish rv-later" onClick={() => setLater(l => [...l.filter(id => id !== current.id), current.id])}>Not now: show me the next one</button>}
             </>
           )}
@@ -86,11 +98,19 @@ export default function ReviewScreen() {
 
       {undo && (
         <div className="toast" role="status">
-          <span>{VERB[undo.d]}: {displayTitle(undo.before)}</span>
+          <span>{VERB[undo.d]}: {displayTitle(undo.before)}{undo.also.length ? ` (+${undo.also.length} more)` : ""}</span>
           <button onClick={undoIt}>Undo</button>
         </div>
       )}
 
+      {knocking.length > 0 && (
+        <details className="rv-section echo-section">
+          <summary><h3>Keeps coming back <span>{knocking.length}</span></h3></summary>
+          {knocking.map(g => { const last = g[g.length - 1]; return (
+            <div key={g[0].id} className="echo-row"><b>{displayTitle(last)}</b><Echo note={last} group={g} /></div>
+          ) })}
+        </details>
+      )}
       {doing.length > 0 && (
         <div className="rv-section">
           <h3>Doing <span>{doing.length}</span></h3>
@@ -100,20 +120,20 @@ export default function ReviewScreen() {
       {parked.length > 0 && (
         <details className="rv-section">
           <summary><h3>Parked <span>{parked.length}</span></h3></summary>
-          {parked.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)}</b><span className="muted small">back {date(n.parkUntil ?? 0)}</span><button className="linkish" onClick={() => decide(db, n.id, undefined).then(() => requestSync())}>Review now</button></p>)}
+          {parked.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)} {mark(n)}</b><span className="muted small">back {date(n.parkUntil ?? 0)}</span><button className="linkish" onClick={() => reopen(n)}>Review now</button></p>)}
         </details>
       )}
       {done.length > 0 && (
         <details className="rv-section">
           <summary><h3>Done <span>{done.length}</span></h3></summary>
-          {done.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)}</b><span className="muted small">{n.nextStep ? `${n.nextStep} · ` : ""}{date(n.doneAt!)}</span></p>)}
+          {done.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)} {mark(n)}</b><span className="muted small">{n.nextStep ? `${n.nextStep} · ` : ""}{date(n.doneAt!)}</span></p>)}
         </details>
       )}
       {killed.length > 0 && (
         <details className="rv-section">
           <summary><h3>Killed <span>{killed.length}</span></h3></summary>
           <p className="muted small">Still in the Library and search, in case one comes back to life.</p>
-          {killed.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)}</b><button className="linkish" onClick={() => decide(db, n.id, undefined).then(() => requestSync())}>Bring back</button></p>)}
+          {killed.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)} {mark(n)}</b><button className="linkish" onClick={() => reopen(n)}>Bring back</button></p>)}
         </details>
       )}
     </section>

@@ -9,6 +9,7 @@
 //    when the daily limit is hit, and gives up on a note only if the server says it never can (e.g. too long).
 //
 // It talks to the server only through `Remote`, so the tests can use a fake server.
+import { linkNew } from "./recurrence";
 import type { Note, PocketDB } from "./db";
 
 export type RemoteNote = {
@@ -29,6 +30,7 @@ export interface Remote {
   listNotes(): Promise<RemoteNote[]>;
   listTopics(): Promise<RemoteTopic[]>;
   transcribe(id: string, opts?: { title?: boolean }): Promise<{ transcript: string; title: string }>; // the server function; throws RemoteError
+  embed(ids: string[]): Promise<Record<string, number[]>>; // step 6: meaning fingerprints for these notes (the server keeps none)
 }
 
 // An error from the server function, with its HTTP status. 0 = never reached it (no signal).
@@ -39,8 +41,10 @@ export class RemoteError extends Error {
 export type SyncResult = {
   uploaded: number; failed: number; skipped: number; pulled: number; deleted: number; error?: string;
   transcribed: number; tFailed: number; tError?: string; limitUntil?: number; edited?: number; schemaOld?: boolean;
+  embedded?: number; eError?: string; linked?: number;
 };
 export const MAX_TRANSCRIBE_PER_SYNC = 10;
+export const EMBED_BATCH = 50, MAX_EMBED_BATCHES = 2; // fingerprints: up to 100 ideas per sync, in 2 calls
 
 export const extFor = (mime: string) => (mime.includes("mp4") ? "m4a" : mime.includes("webm") ? "webm" : mime.includes("ogg") ? "ogg" : "bin");
 export const backoffMs = (attempts: number) => Math.min(60 * 60e3, 30e3 * 2 ** Math.max(0, attempts - 1));
@@ -161,6 +165,29 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
       if (isNetworkError(err)) break;
     }
   }
+
+  // 6. Fingerprint written-out ideas (not replies) so Pocket can spot the ones you keep saying. Then compare, on the phone.
+  const unprinted = new Set((await d.vectors.toCollection().primaryKeys()) as string[]);
+  const toPrint = (await d.notes.where("status").equals("transcribed").sortBy("createdAt"))
+    .filter(n => !n.replyTo && (n.transcript || "").trim() && !unprinted.has(n.id) && (opts.force || !n.eNextTryAt || n.eNextTryAt <= now));
+  for (let i = 0; i < MAX_EMBED_BATCHES && i * EMBED_BATCH < toPrint.length; i++) {
+    const batch = toPrint.slice(i * EMBED_BATCH, (i + 1) * EMBED_BATCH);
+    try {
+      const got = await remote.embed(batch.map(n => n.id));
+      const rows = batch.filter(n => Array.isArray(got[n.id]) && got[n.id].length).map(n => ({ id: n.id, v: got[n.id], linked: 0 as const }));
+      await d.vectors.bulkPut(rows);
+      res.embedded = (res.embedded || 0) + rows.length;
+      const missed = batch.filter(n => !got[n.id]).map(n => n.id); // the server had no words for these yet; ask tomorrow
+      if (missed.length) await d.notes.where("id").anyOf(missed).modify({ eNextTryAt: now + 86400e3 });
+    } catch (e) {
+      const err = e instanceof RemoteError ? e : new RemoteError(message(e), -1);
+      res.eError = err.message;
+      const until = err.status === 429 ? err.retryAt ?? now + 60 * 60e3 : now + 15 * 60e3;
+      if (!isNetworkError(err)) await d.notes.where("id").anyOf(toPrint.map(n => n.id)).modify({ eNextTryAt: until });
+      break;
+    }
+  }
+  try { res.linked = await linkNew(d) } catch { /* comparing is local and can wait for next time */ }
   return res;
 }
 

@@ -24,9 +24,9 @@ A 3D web of your ideas: each topic is a star with its ideas around it, and lines
 inside a topic or across topics. Tap a line to see why two ideas connect and to ask about it; that chat is saved.
 When several connected ideas fit together, Pocket offers one bigger idea.
 
-It's the Web tab in the app, empty until real ideas exist. The made-up version is at `web-demo.html` (linked from Settings). The code is in `src/web/`:
+It's the Web tab in the app, drawn from your real ideas since step 6 (killed ones left out, newest 150, one dot per idea however many times you said it). The made-up version is at `web-demo.html` (linked from Settings). The code is in `src/web/`:
 `scene.ts` draws the 3D web, `CosmicWeb.tsx` is the screen around it, `demoData.ts` makes the fake ideas.
-Real links and answers need similarity (step 6) and Claude answers wired in.
+`fromNotes.ts` turns your ideas and their fingerprint links into the web. Asking questions about a link isn't wired to Claude yet.
 
 ## Build steps
 
@@ -36,7 +36,7 @@ Real links and answers need similarity (step 6) and Claude answers wired in.
 - [x] 3. Transcription and titles (server function, daily limits, "What you said" dropdown)
 - [x] 4. Library and search (offline), note view, edits that sync, old Idea Pocket import
 - [x] 5. Review: do / park / kill, first steps (typed or suggested by Claude), voice replies
-- [ ] 6. Recurring ideas
+- [x] 6. Repeats ("echoes"): spots ideas you keep saying, one verdict for all of them, real Cosmic Web
 - [ ] 7. Reminders
 - [ ] 8. Stats and export
 
@@ -51,6 +51,7 @@ Real links and answers need similarity (step 6) and Claude answers wired in.
   the next time Pocket is open with signal.
 - **Transcription only happens while Pocket is open with signal**, for the same reason. It usually takes a few seconds
   after the upload. Notes recorded offline get written out next time you open Pocket with signal.
+- **Repeats only update while Pocket is open with signal** (fingerprints come from the server). Comparing them works offline.
 - **Supabase free plan** pauses a project after about a week with no use. Opening Pocket counts as use.
 - **Old notes live where you used the old app.** Safari and a Home Screen app each have their own storage on iPhone.
   Pocket can only bring across old notes from the same place you open it. If they're in the other one, open Pocket
@@ -81,11 +82,30 @@ so they never touch the phone. One-time setup:
    Settings › Secrets and variables › Actions › New secret, named `SUPABASE_ACCESS_TOKEN`. Then Actions ›
    "Deploy server function" › Run workflow. (By hand instead: `supabase functions deploy transcribe --no-verify-jwt`.)
 
-Optional Supabase secrets: `DAILY_TRANSCRIPTIONS` (default 30), `DAILY_AI_CALLS` (default 50),
+Optional Supabase secrets: `DAILY_TRANSCRIPTIONS` (default 30), `DAILY_AI_CALLS` (default 50), `DAILY_EMBED_CALLS` (default 40, each covers up to 50 ideas), `EMBED_MODEL` (default `text-embedding-3-small`),
 `TRANSCRIBE_MODEL` (default `gpt-transcribe`), `TITLE_MODEL` (default `claude-opus-5-5`; `claude-haiku-5-5` is far cheaper and fine for titles).
 
 Rough cost with the caps maxed out every day: around $1/day. Typical use (a handful of 1-minute notes) is pennies a day.
 The provider spending limits are the backstop if anything goes wrong.
+
+## How repeats work (step 6)
+
+- When an idea has been written out, the server asks OpenAI for its **fingerprint**: 512 numbers that describe what it
+  means, not the exact words. "Sell the van and buy a boat" and "I keep thinking I should get a boat instead of the van"
+  get similar fingerprints. The server hands them back and keeps nothing. They're stored only on the phone.
+- The phone compares each new fingerprint with all the others (no signal needed for that part). Two ideas that are
+  alike enough count as **the same idea said again**. Several of those make an **echo**: "said 3 times".
+- Echoes look and sound different on purpose: amber, serif, a bit cheeky ("Third time this one's come up. It's knocking.",
+  "You killed this on 3 Mar. It came back anyway."). They show on the saved card after recording, in Review, in the
+  Library (a ring with ×N, and the full timeline when you open one), and in Review › Keeps coming back.
+- **Review asks once.** Three mentions of one idea are one card. The verdict goes to all of them (untick the box to
+  judge just the one in front of you). Undo covers all of them. Doing, Parked and Killed show each idea once. The badge counts it once.
+- **Wrong match?** Open it in the Library and tap "Not the same idea". That pair never matches again.
+- **Too eager or too blind?** Settings › Repeats › Strict / Normal / Loose. The cut-offs are educated guesses (0.75 / 0.68 / 0.6
+  similarity), not tuned on real notes yet. Tell me what it gets wrong and I'll move them.
+- Web lines use a lower bar (0.5): "related", not "the same".
+- Cost: OpenAI's small embedding model is about $0.02 per million words, so fingerprinting thousands of notes costs pennies.
+  Up to 100 ideas per sync, 40 calls a day.
 
 ## How Review works (step 5)
 

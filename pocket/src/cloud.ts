@@ -50,6 +50,7 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
     },
     async listTopics() { return must(await sb.from("topics").select("id,name,created_at")) as RemoteTopic[] },
     // Step 3: the server function (supabase/functions/transcribe) writes the note out and saves it on the server.
+    async embed(ids) { return ((await callFunction(sb, { action: "embed", ids })) as { vectors?: Record<string, number[]> })?.vectors || {} },
     async transcribe(id, opts) { return callFunction(sb, { id, ...(opts?.title === false ? { title: false } : {}) }) as Promise<{ transcript: string; title: string }> }
   };
 }

@@ -16,13 +16,23 @@ const shortDate = (t: number) => new Date(t).toLocaleDateString(undefined, { day
 export const DECISION_LABEL: Record<Decision, string> = { do: "Doing", park: "Parked", kill: "Killed" };
 
 // The three buttons. `onDecided` lets Review move on (and offer Undo).
-export function DecideButtons({ note, onDecided }: { note: Note; onDecided?: (d: Decision, before: Note) => void }) {
+// `also`: other times you said the same idea (step 6). With the box ticked, they get the same verdict.
+export function DecideButtons({ note, onDecided, also = [] }: { note: Note; onDecided?: (d: Decision, before: Note, alsoBefore: Note[]) => void; also?: Note[] }) {
   const [parking, setParking] = useState(false);
+  const [together, setTogether] = useState(true);
   const go = async (d: Decision, parkDays?: number) => {
-    const before = { ...note };
-    await decide(db, note.id, d, { parkDays }); setParking(false); requestSync();
-    onDecided?.(d, before);
+    const before = { ...note }, alsoBefore = together ? also.map(n => ({ ...n })) : [];
+    await decide(db, note.id, d, { parkDays });
+    for (const n of alsoBefore) await decide(db, n.id, d, { parkDays });
+    setParking(false); requestSync();
+    onDecided?.(d, before, alsoBefore);
   };
+  const box = also.length > 0 && (
+    <label className="echo-together">
+      <input type="checkbox" checked={together} onChange={e => setTogether(e.target.checked)} />
+      Same verdict for the other {also.length === 1 ? "time" : `${also.length} times`} you said it
+    </label>
+  );
   if (parking) return (
     <div className="decide">
       <p className="decide-q">Park it for…</p>
@@ -31,6 +41,7 @@ export function DecideButtons({ note, onDecided }: { note: Note; onDecided?: (d:
         <button className="dbtn park" onClick={() => go("park", PARK_FOR.month)}>A month</button>
         <button className="dbtn park" onClick={() => go("park", PARK_FOR.quarter)}>3 months</button>
       </div>
+      {box}
       <button className="linkish" onClick={() => setParking(false)}>Back</button>
     </div>
   );
@@ -41,6 +52,7 @@ export function DecideButtons({ note, onDecided }: { note: Note; onDecided?: (d:
         <button className={"dbtn park" + (note.decision === "park" ? " on" : "")} onClick={() => setParking(true)}>Park</button>
         <button className={"dbtn kill" + (note.decision === "kill" ? " on" : "")} onClick={() => go("kill")}>Kill</button>
       </div>
+      {box}
     </div>
   );
 }
