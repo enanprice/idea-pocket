@@ -21,7 +21,7 @@ jobs:
         if: env.SUPABASE_ACCESS_TOKEN != ''
         working-directory: pocket
         # --no-verify-jwt: the function checks your sign-in itself (it must answer the browser's pre-flight check first)
-        run: supabase functions deploy transcribe --project-ref yfzvnyvmgxaoluykbzxl --no-verify-jwt --use-api
+        run: supabase functions deploy transcribe --project-ref yfzvnyvmgxaoluykbzxl --no-verify-jwt --use-api --yes
       - name: Missing token
         if: env.SUPABASE_ACCESS_TOKEN == ''
         run: echo "::warning::Add the SUPABASE_ACCESS_TOKEN secret in GitHub (Settings › Secrets and variables › Actions) to deploy the server function."
