@@ -15,6 +15,7 @@ export type Kind = "transcribe" | "ai" | "embed" | "push";
 
 export type Deps = {
   userId: string | null;                                   // from the sign-in token; null = not signed in
+  features: { openai: boolean; claude: boolean };          // which AI keys are set; without them Pocket runs free (see OFF)
   limits: Record<Kind, number>;                            // per person, per day (UTC)
   getNote(id: string): Promise<ServerNote | null>;         // only finds your own notes (row-level security)
   takeQuota(kind: Kind, limit: number): Promise<boolean>;  // counts one use; false = today's limit is used up
@@ -59,10 +60,17 @@ export function cleanTitle(t: unknown): string | null {
 // Error text that's safe to send back and to log: the service's own message, never the transcript.
 export const safeMessage = (e: unknown) => String((e as { message?: string })?.message || e).slice(0, 200);
 
+// No AI key yet: a clear "switched off" answer (code "off"), before anything is counted, so the app stops asking.
+export const OFF = {
+  openai: { status: 503, body: { code: "off", error: "AI writing-out is switched off (no OpenAI key yet)." } },
+  claude: { status: 503, body: { code: "off", error: "Suggestions are switched off (no Anthropic key yet)." } }
+} as const;
+
 export async function handle(body: unknown, deps: Deps): Promise<Reply> {
   if (!deps.userId) return { status: 401, body: { error: "Please sign in again." } };
   const b = (body || {}) as { id?: unknown; ids?: unknown; action?: unknown; title?: unknown };
-  if (b.action === "embed") return embedMany(b.ids, deps);
+  if (b.action === "status") return { status: 200, body: { ...deps.features } };
+  if (b.action === "embed") return deps.features.openai ? embedMany(b.ids, deps) : { ...OFF.openai };
   if (b.action === "pushkey") {
     try { return { status: 200, body: { publicKey: await deps.pushPublicKey() } } }
     catch (e) { return { status: 502, body: { error: "Couldn't set up notifications: " + safeMessage(e) } } }
@@ -73,10 +81,11 @@ export async function handle(body: unknown, deps: Deps): Promise<Reply> {
 
   const note = await deps.getNote(id);
   if (!note) return { status: 404, body: { error: "That note isn't on the server yet." } };
-  if (b.action === "next") return nextStep(note, deps);
+  if (b.action === "next") return deps.features.claude ? nextStep(note, deps) : { ...OFF.claude };
   const wantTitle = b.title !== false; // voice replies don't need one
   if (note.transcript !== null && note.title) return { status: 200, body: { transcript: note.transcript, title: note.title } }; // already done: free
 
+  if (!deps.features.openai) return { ...OFF.openai };
   if (note.duration_ms > MAX_MS + GRACE_MS || note.size > MAX_BYTES)
     return { status: 413, body: { error: "Too long to write out (the limit is 3 minutes).", permanent: true } };
 
@@ -93,7 +102,7 @@ export async function handle(body: unknown, deps: Deps): Promise<Reply> {
   }
 
   let title = wordsTitle(transcript);
-  if (wantTitle && transcript && (await deps.takeQuota("ai", deps.limits.ai))) {
+  if (wantTitle && transcript && deps.features.claude && (await deps.takeQuota("ai", deps.limits.ai))) {
     try { title = cleanTitle(await deps.makeTitle(transcript)) || title }
     catch { await deps.refundQuota("ai").catch(() => {}) } // keep the first-words title; the note is still useful
   }

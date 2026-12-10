@@ -9,7 +9,7 @@
 //    when the daily limit is hit, and gives up on a note only if the server says it never can (e.g. too long).
 //
 // It talks to the server only through `Remote`, so the tests can use a fake server.
-import { linkNew } from "./recurrence";
+import { linkNew, printLocally, replacePrints } from "./recurrence";
 import type { Note, PocketDB } from "./db";
 
 export type RemoteNote = {
@@ -35,13 +35,17 @@ export interface Remote {
 
 // An error from the server function, with its HTTP status. 0 = never reached it (no signal).
 export class RemoteError extends Error {
-  constructor(message: string, public status: number, public retryAt?: number, public permanent?: boolean) { super(message) }
+  constructor(message: string, public status: number, public retryAt?: number, public permanent?: boolean, public code?: string) { super(message) }
 }
+// The server has no AI key yet ("free mode"). Pocket stops asking for 12 hours instead of retrying and showing errors.
+export const AI_OFF = "AI writing-out is off";
+export const AI_OFF_WAIT = 12 * 3600e3;
+const isOff = (e: RemoteError) => e.code === "off";
 
 export type SyncResult = {
   uploaded: number; failed: number; skipped: number; pulled: number; deleted: number; error?: string;
   transcribed: number; tFailed: number; tError?: string; limitUntil?: number; edited?: number; schemaOld?: boolean;
-  embedded?: number; eError?: string; linked?: number;
+  embedded?: number; eError?: string; linked?: number; aiOff?: boolean;
 };
 export const MAX_TRANSCRIBE_PER_SYNC = 10;
 export const EMBED_BATCH = 50, MAX_EMBED_BATCHES = 2; // fingerprints: up to 100 ideas per sync, in 2 calls
@@ -152,6 +156,11 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
       res.transcribed++;
     } catch (e) {
       const err = e instanceof RemoteError ? e : new RemoteError(message(e), -1);
+      if (isOff(err)) {
+        await d.notes.where("status").equals("uploaded").modify({ tNextTryAt: now + AI_OFF_WAIT, tError: AI_OFF });
+        res.aiOff = true;
+        break;
+      }
       res.tFailed++; res.tError = err.message;
       if (err.status === 429) {
         // Today's limit: everything waiting holds until it resets. Not counted as a failure of the note.
@@ -167,27 +176,29 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
   }
 
   // 6. Fingerprint written-out ideas (not replies) so Pocket can spot the ones you keep saying. Then compare, on the phone.
-  const unprinted = new Set((await d.vectors.toCollection().primaryKeys()) as string[]);
+  // (Ideas with only a free word-fingerprint from the phone get the better AI one when it's available.)
+  const aiPrinted = new Set((await d.vectors.filter(v => v.src !== "words").primaryKeys()) as string[]);
   const toPrint = (await d.notes.where("status").equals("transcribed").sortBy("createdAt"))
-    .filter(n => !n.replyTo && (n.transcript || "").trim() && !unprinted.has(n.id) && (opts.force || !n.eNextTryAt || n.eNextTryAt <= now));
+    .filter(n => !n.replyTo && (n.transcript || "").trim() && !aiPrinted.has(n.id) && (opts.force || !n.eNextTryAt || n.eNextTryAt <= now));
   for (let i = 0; i < MAX_EMBED_BATCHES && i * EMBED_BATCH < toPrint.length; i++) {
     const batch = toPrint.slice(i * EMBED_BATCH, (i + 1) * EMBED_BATCH);
     try {
       const got = await remote.embed(batch.map(n => n.id));
       const rows = batch.filter(n => Array.isArray(got[n.id]) && got[n.id].length).map(n => ({ id: n.id, v: got[n.id], linked: 0 as const }));
-      await d.vectors.bulkPut(rows);
+      await replacePrints(d, rows);
       res.embedded = (res.embedded || 0) + rows.length;
       const missed = batch.filter(n => !got[n.id]).map(n => n.id); // the server had no words for these yet; ask tomorrow
       if (missed.length) await d.notes.where("id").anyOf(missed).modify({ eNextTryAt: now + 86400e3 });
     } catch (e) {
       const err = e instanceof RemoteError ? e : new RemoteError(message(e), -1);
+      if (isOff(err)) { res.aiOff = true; await d.notes.where("id").anyOf(toPrint.map(n => n.id)).modify({ eNextTryAt: now + AI_OFF_WAIT }); break }
       res.eError = err.message;
       const until = err.status === 429 ? err.retryAt ?? now + 60 * 60e3 : now + 15 * 60e3;
       if (!isNetworkError(err)) await d.notes.where("id").anyOf(toPrint.map(n => n.id)).modify({ eNextTryAt: until });
       break;
     }
   }
-  try { res.linked = await linkNew(d) } catch { /* comparing is local and can wait for next time */ }
+  try { await printLocally(d); res.linked = await linkNew(d) } catch { /* comparing is local and can wait for next time */ }
   return res;
 }
 

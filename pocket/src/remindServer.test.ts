@@ -70,7 +70,7 @@ describe("when it's sent", () => {
 
 describe("notification requests from the app", () => {
   const d = (p: Partial<Deps> = {}): Deps => ({
-    userId: "u1", limits: { transcribe: 1, ai: 1, embed: 1, push: 1 },
+    userId: "u1", features: { openai: true, claude: true }, limits: { transcribe: 1, ai: 1, embed: 1, push: 1 },
     getNote: async () => null, takeQuota: vi.fn(async () => true), refundQuota: async () => {}, downloadAudio: async () => new Blob(), transcribe: async () => "",
     makeTitle: async () => null, getTexts: async () => [], embed: async () => [], getReplies: async () => [], makeNextStep: async () => null, save: async () => {},
     pushPublicKey: async () => "BKey", mySubs: async () => [sub(), sub({ endpoint: "dead" })],

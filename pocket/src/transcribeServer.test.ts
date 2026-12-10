@@ -6,7 +6,7 @@ const note = (p: Partial<ServerNote> = {}): ServerNote => ({ id: "n1", duration_
 function deps(p: Partial<Deps> = {}) {
   const used = { transcribe: 0, ai: 0, embed: 0, push: 0 };
   const d: Deps & { used: typeof used } = {
-    used, userId: "u", limits: { transcribe: 2, ai: 2, embed: 2, push: 2 },
+    used, userId: "u", features: { openai: true, claude: true }, limits: { transcribe: 2, ai: 2, embed: 2, push: 2 },
     getNote: async id => (id === "n1" ? note() : null),
     takeQuota: async (k, limit) => (used[k] < limit ? (used[k]++, true) : false),
     refundQuota: async k => { used[k]-- },
@@ -170,5 +170,25 @@ describe("meaning fingerprints (step 6)", () => {
   it("fingerprints title plus words, capped", () => {
     expect(embedText({ title: "Boat", transcript: "  sell \n the van " })).toBe("Boat. sell the van");
     expect(embedText({ title: null, transcript: "x".repeat(9000) }).length).toBe(4000);
+  });
+});
+
+describe("free mode: no AI keys yet", () => {
+  const written = () => note({ transcript: "Sell cold brew at the market", title: "Cold brew stand" });
+  it("says AI is off, clearly and before counting anything", async () => {
+    const d = deps({ features: { openai: false, claude: false } });
+    for (const body of [{ id: "n1" }, { action: "embed", ids: ["a"] }]) {
+      expect(await handle(body, d)).toEqual({ status: 503, body: { code: "off", error: "AI writing-out is switched off (no OpenAI key yet)." } });
+    }
+    expect((await handle({ id: "n1", action: "next" }, deps({ getNote: async () => written(), features: { openai: true, claude: false } }))).body.code).toBe("off");
+    expect(d.used).toEqual({ transcribe: 0, ai: 0, embed: 0, push: 0 });
+    expect(d.transcribe).not.toHaveBeenCalled();
+    expect(await handle({ action: "status" }, d)).toEqual({ status: 200, body: { openai: false, claude: false } });
+  });
+  it("with only the OpenAI key, writes out and titles from the first words", async () => {
+    const d = deps({ features: { openai: true, claude: false } });
+    expect((await handle({ id: "n1" }, d)).body).toEqual({ transcript: "Sell the van and buy a boat", title: "Sell the van and buy a…" });
+    expect(d.makeTitle).not.toHaveBeenCalled();
+    expect(d.used.ai).toBe(0);
   });
 });

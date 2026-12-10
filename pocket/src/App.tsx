@@ -7,7 +7,7 @@ import ReviewScreen from "./ReviewScreen";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, isDue } from "./db";
 import { useEchoes } from "./Echo";
-import { oncePerEcho } from "./recurrence";
+import { compareLocally, oncePerEcho } from "./recurrence";
 import { runOldImport } from "./importOld";
 
 // The 3D web is big (it brings a 3D engine), so it only loads the first time you open its tab.
@@ -44,6 +44,7 @@ export default function App() {
   useEffect(() => { localStorage.setItem("pocket-tab", tab) }, [tab]);
   // First time this version opens: bring across notes from the old Idea Pocket, if this phone has any.
   useEffect(() => { if (!localStorage.getItem("pocket-old-import")) runOldImport().catch(() => {}) }, []);
+  useEffect(() => { compareLocally(db).catch(() => {}) }, []); // free repeat-spotting for anything not compared yet
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
     addEventListener("online", on); addEventListener("offline", off);

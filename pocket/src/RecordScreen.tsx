@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { addTopic, db, deleteNote, recoverDrafts, saveRecording, type Note } from "./db";
 import { MAX_MS, micErrorMessage, VoiceRecorder, WARN_MS } from "./recorder";
+import { LiveWords, phoneWordsOn, speechAvailable } from "./speech";
+import { compareLocally } from "./recurrence";
+import { AI_OFF } from "./sync";
 import { requestSync, useSyncState } from "./syncManager";
 
 type Phase = "idle" | "starting" | "recording" | "saving";
@@ -19,6 +22,8 @@ export default function RecordScreen() {
   const [rescued, setRescued] = useState(0);
   const [topicId, setTopicId] = useState<string | null>(() => localStorage.getItem(LAST_TOPIC) || null);
   const rec = useRef<VoiceRecorder | null>(null);
+  const live = useRef<LiveWords | null>(null);
+  const [heard, setHeard] = useState("");
   const finishing = useRef(false);
 
   const topics = useLiveQuery(() => db.topics.orderBy("name").toArray(), [], []);
@@ -38,24 +43,30 @@ export default function RecordScreen() {
     finishing.current = true; setPhase("saving");
     try {
       const f = await r.stop();
-      const note = await saveRecording(db, { ...f, topicId });
+      const words = await live.current?.finish().catch(() => "") ?? "";
+      const note = await saveRecording(db, { ...f, topicId, words });
       setSaved(note);
       requestSync(); // upload it now if there's signal
+      compareLocally(db).catch(() => {}); // free repeat-spotting, no signal needed
       // Ask the phone not to clear Pocket's storage when space runs low. Safari may say no; it's still saved.
       navigator.storage?.persist?.().catch(() => {});
     } catch (e) {
       setError("Couldn't save that one: " + ((e as Error)?.message || e) + ". If the app is reopened, Pocket will try to rescue it.");
-    } finally { rec.current = null; finishing.current = false; setPhase("idle"); setLevel(0) }
+    } finally { rec.current = null; live.current = null; finishing.current = false; setPhase("idle"); setLevel(0); setHeard("") }
   };
 
   const start = async () => {
     setError(""); setSaved(null); setRescued(0); setMs(0); setPhase("starting");
     const r = new VoiceRecorder(db, topicId, { onTick: setMs, onLevel: setLevel, onLimit: () => finish() });
-    try { await r.start(); rec.current = r; setPhase("recording") }
+    try {
+      await r.start(); rec.current = r; setPhase("recording");
+      // Free writing-out, started only once the recording is safely running, so it can never stop a recording happening.
+      if (phoneWordsOn() && speechAvailable()) { const w = new LiveWords(setHeard); if (w.start()) live.current = w }
+    }
     catch (e) { setError(micErrorMessage(e)); setPhase("idle"); await r.cancel().catch(() => {}) }
   };
 
-  const cancel = async () => { const r = rec.current; rec.current = null; await r?.cancel(); setPhase("idle"); setLevel(0); setMs(0) };
+  const cancel = async () => { const r = rec.current; rec.current = null; live.current?.cancel(); live.current = null; setHeard(""); await r?.cancel(); setPhase("idle"); setLevel(0); setMs(0) };
 
   // iPhones cut the mic when you leave the app, so save what you've got the moment that happens.
   useEffect(() => {
@@ -90,6 +101,7 @@ export default function RecordScreen() {
             : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>}
         </button>
         <p className={"rec-label" + (recording && ms >= WARN_MS ? " warn" : "")} aria-live="polite">{label}</p>
+        {recording && live.current && <p className="rec-heard" aria-live="off">{heard ? heard.slice(-120) : "Listening…"}</p>}
         {recording && <button className="rec-cancel" onClick={cancel}>Cancel this one</button>}
 
         <label className="rec-topic">
@@ -122,7 +134,7 @@ function SavedCard({ note, topic, onUndo }: { note: Note; topic: string; onUndo:
   const sync = useSyncState();
   const group = useEchoes().get(note.id); // appears a moment after it's written out, if you've said it before
   const where = !live || live.status === "local" ? (sync.configured && sync.signedIn ? (sync.running ? "uploading…" : "waiting to upload") : "only on this phone")
-    : live.status === "uploaded" ? (live.tError ? "backed up ✓ · will write it out later" : "backed up ✓ · writing it out…")
+    : live.status === "uploaded" ? (live.tError === AI_OFF ? "backed up ✓ · audio only" : live.tError ? "backed up ✓ · will write it out later" : "backed up ✓ · writing it out…")
     : "backed up ✓";
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => () => { audio.current?.pause(); if (audio.current?.src) URL.revokeObjectURL(audio.current.src) }, []);
@@ -147,7 +159,7 @@ function SavedCard({ note, topic, onUndo }: { note: Note; topic: string; onUndo:
         <button className="undo" onClick={onUndo}>Undo</button>
       </div>
       {live && group && <Echo note={live} group={group} compact />}
-      {live?.status === "transcribed" && (
+      {(live?.status === "transcribed" || live?.transcript) && (
         <details className="said">
           <summary>What you said</summary>
           <p>{live.transcript || "Nothing heard."}</p>

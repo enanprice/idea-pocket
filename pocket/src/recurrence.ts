@@ -27,8 +27,8 @@ export async function linkNew(d: PocketDB, opts: { yieldEvery?: number } = {}): 
   const all = await d.vectors.toArray();
   const fresh = all.filter(x => x.linked !== 1);
   if (!fresh.length) return 0;
-  const vecs = all.map(x => ({ id: x.id, v: Float32Array.from(x.v) }));
-  const byId = new Map(vecs.map(x => [x.id, x.v]));
+  const vecs = all.map(x => ({ id: x.id, v: Float32Array.from(x.v), words: x.src === "words" }));
+  const byId = new Map(vecs.map(x => [x.id, x]));
   const freshIds = new Set(fresh.map(f => f.id));
   const rejected = new Set((await d.links.filter(l => !!l.rejected).toArray()).map(l => l.key));
   const found: Link[] = [];
@@ -37,7 +37,8 @@ export async function linkNew(d: PocketDB, opts: { yieldEvery?: number } = {}): 
     const fv = byId.get(f.id)!;
     for (const o of vecs) {
       if (o.id === f.id || (freshIds.has(o.id) && o.id < f.id)) continue; // each fresh pair once
-      const sim = cosine(fv, o.v);
+      if (o.words !== fv.words) continue; // the two kinds of fingerprint can't be compared with each other
+      const sim = fv.words ? wordsScale(cosine(fv.v, o.v)) : cosine(fv.v, o.v);
       const key = pairKey(f.id, o.id);
       if (sim >= RELATED && !rejected.has(key)) found.push({ key, a: f.id < o.id ? f.id : o.id, b: f.id < o.id ? o.id : f.id, sim: Math.round(sim * 1000) / 1000 });
     }
@@ -48,6 +49,51 @@ export async function linkNew(d: PocketDB, opts: { yieldEvery?: number } = {}): 
     await d.vectors.where("id").anyOf([...freshIds]).modify({ linked: 1 });
   });
   return found.length;
+}
+
+// ---- The free fingerprint, made on the phone from the words themselves (no AI). ----
+// It counts the meaningful words (not "the", "and"...), folded into 512 slots. Two ideas that use the same words point the
+// same way. It catches "sell the van, get a boat" said twice; it misses the same idea in completely different words.
+const STOP = new Set(("the and for that this with have just like what when then them they there their about would could should " +
+  "really maybe think thing things something going want need know also because been being from into your you yeah okay right " +
+  "get got make made some more very much will can one two its it's i'm i've don't dont actually basically kind sort lot").split(" "));
+const stem = (w: string) => { w = w.replace(/'s$/, ""); return w.replace(/(ing|ed|es|s)$/, m => (w.length - m.length >= 3 && !w.endsWith("ss") ? "" : m)) };
+export const WORD_DIM = 512;
+export function wordPrint(text: string): number[] {
+  const v = new Array<number>(WORD_DIM).fill(0);
+  for (const raw of text.toLowerCase().match(/[a-z0-9']+/g) || []) {
+    if (raw.length < 3 || STOP.has(raw)) continue;
+    const w = stem(raw);
+    let h = 2166136261; for (let i = 0; i < w.length; i++) h = Math.imul(h ^ w.charCodeAt(i), 16777619); // FNV-1a hash
+    v[(h >>> 0) % WORD_DIM] += 1;
+  }
+  return v.map(Math.sqrt); // a word said five times shouldn't count five times as much
+}
+// Word overlap runs lower than AI similarity, so it's put on the same scale before the cut-offs apply:
+// sharing about half your words counts as "the same idea" (0.68); about a third as "related" (0.5).
+export const wordsScale = (s: number) => Math.min(1, 0.5 + (s - 0.3) * 0.72);
+
+// Give every written-out idea without a fingerprint the free one, so repeats work with no AI at all.
+export async function printLocally(d: PocketDB): Promise<number> {
+  const have = new Set((await d.vectors.toCollection().primaryKeys()) as string[]);
+  const rows = (await d.notes.filter(n => !n.replyTo && !!(n.transcript || "").trim() && !have.has(n.id)).toArray())
+    .map(n => ({ id: n.id, v: wordPrint(`${n.title || ""} ${n.transcript}`), linked: 0 as const, src: "words" as const }));
+  if (rows.length) await d.vectors.bulkPut(rows);
+  return rows.length;
+}
+
+// Fingerprint and compare everything on the phone. Runs after each recording and when Pocket opens, signed in or not.
+export async function compareLocally(d: PocketDB) { await printLocally(d); return linkNew(d) }
+
+// Swap in AI fingerprints: the old matches for these ideas go (except "not the same idea", which sticks) and are redone.
+export async function replacePrints(d: PocketDB, rows: { id: string; v: number[] }[]) {
+  if (!rows.length) return;
+  const ids = rows.map(r => r.id);
+  await d.transaction("rw", d.vectors, d.links, async () => {
+    await d.links.where("a").anyOf(ids).filter(l => !l.rejected).delete();
+    await d.links.where("b").anyOf(ids).filter(l => !l.rejected).delete();
+    await d.vectors.bulkPut(rows.map(r => ({ id: r.id, v: r.v, linked: 0 as const })));
+  });
 }
 
 // Group ideas that are the same idea said again. Only ideas (not voice replies) that still exist count.

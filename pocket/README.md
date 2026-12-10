@@ -91,6 +91,19 @@ Optional Supabase secrets: `DAILY_TRANSCRIPTIONS` (default 30), `DAILY_AI_CALLS`
 Rough cost with the caps maxed out every day: around $1/day. Typical use (a handful of 1-minute notes) is pennies a day.
 The provider spending limits are the backstop if anything goes wrong.
 
+## Free mode (no AI keys yet)
+
+Pocket works without paying for anything:
+- **Writing out, free:** while you record, the iPhone's own speech recognition (the keyboard's mic, basically) writes
+  down what you say, live. The title is your first few words. It's less accurate than AI, and Settings › Writing out can
+  switch it off if your iPhone doesn't like recording and listening at once. Notes it missed stay as audio.
+- **Repeats, free:** without AI fingerprints, the phone compares the words you used. It catches the same idea in similar
+  words, and misses it in completely different words.
+- **The server** answers "AI is off" when a key is missing, so the app stops asking for 12 hours instead of showing errors.
+  Reminders don't need any AI key.
+- **Switching AI on later:** add the keys (see "Setting up transcription"). Audio-only notes get written out, and every idea
+  gets the better AI fingerprint. Notes your phone already wrote out keep the phone's words.
+
 ## Setting up reminders (step 7)
 
 No new keys. Run `supabase/schema.sql` again (it's safe to re-run) and deploy the function as in step 3. That's it:

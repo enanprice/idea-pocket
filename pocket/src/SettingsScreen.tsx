@@ -7,6 +7,8 @@ import { requestSync, useSyncState } from "./syncManager";
 import { runOldImport } from "./importOld";
 import { ECHO_EVENT } from "./Echo";
 import { InstallCard, RemindersCard } from "./Reminders";
+import { AI_OFF } from "./sync";
+import { phoneWordsOn, setPhoneWords, speechAvailable } from "./speech";
 import type { Sensitivity } from "./recurrence";
 
 const ago = (t?: number) => {
@@ -41,8 +43,9 @@ export default function SettingsScreen() {
             {waiting === 0 ? <><span className="dot ok" /> Everything is backed up</> : <><span className="dot wait" /> {waiting} waiting to upload</>}
           </p>
           {sync.last?.schemaOld && <p className="warn-box">Your Supabase tables are from before Review existed. In Supabase › SQL Editor, paste <code>supabase/schema.sql</code> and press Run once. Until then, verdicts, first steps and replies stay on this phone (notes still back up).</p>}
-          {unwritten.length > 0 && <p className="status-line"><span className="dot wait" /> {unwritten.length} waiting to be written out</p>}
-          {tProblem && <p className="warn-box">Writing out: {tProblem.replace(/\.?$/, ".")} Pocket will try again{/limit/i.test(tProblem) ? " when the daily count resets (midnight UTC)" : ""}.</p>}
+          {unwritten.length > 0 && tProblem !== AI_OFF && <p className="status-line"><span className="dot wait" /> {unwritten.length} waiting to be written out</p>}
+          {tProblem === AI_OFF ? <p className="muted small">AI writing-out is off (no OpenAI key on your server yet). Recordings are written down free by your iPhone while you speak; any it missed stay as audio.</p>
+          : tProblem && <p className="warn-box">Writing out: {tProblem.replace(/\.?$/, ".")} Pocket will try again{/limit/i.test(tProblem) ? " when the daily count resets (midnight UTC)" : ""}.</p>}
           {sync.last?.eError && /limit/i.test(sync.last.eError) && <p className="muted small">Spotting repeats has hit today's limit; it carries on after midnight UTC.</p>}
           {failing?.syncError && <p className="warn-box">Last upload problem: {failing.syncError}. Pocket will keep trying.</p>}
           {sync.lastError && !failing && <p className="warn-box">Last sync problem: {sync.lastError}</p>}
@@ -54,6 +57,8 @@ export default function SettingsScreen() {
           <button className="linkish" onClick={() => { if (confirm("Sign out? Your ideas stay on this phone, but new ones won't back up until you sign in again.")) signOut() }}>Sign out</button>
         </>)}
       </div>
+
+      <WordsCard />
 
       <RemindersCard />
 
@@ -171,6 +176,25 @@ function EchoCard() {
         {(["strict", "normal", "loose"] as const).map(x => <button key={x} role="radio" aria-checked={v === x} className={"chip" + (v === x ? " on" : "")} onClick={() => change(x)}>{x[0].toUpperCase() + x.slice(1)}</button>)}
       </div>
       <p className="muted small">{fingerprinted} idea{fingerprinted === 1 ? "" : "s"} checked so far. New ones are checked when they're backed up and written out.</p>
+    </div>
+  );
+}
+
+// Free writing-out: the iPhone's own speech recognition, while you record.
+function WordsCard() {
+  const [on, setOn] = useState(phoneWordsOn);
+  const can = speechAvailable();
+  return (
+    <div className="card">
+      <h2>Writing out</h2>
+      <p className="muted">{can ? "While you record, your iPhone writes down what you say, for free (the same thing as the keyboard's mic button). It's less accurate than AI, and the first time iPhone will ask to allow Speech Recognition." : "This browser can't write down speech. Recordings are kept as audio."}</p>
+      {can && (
+        <label className="check">
+          <input type="checkbox" checked={on} onChange={e => { setPhoneWords(e.target.checked); setOn(e.target.checked) }} />
+          Write down my words while I record
+        </label>
+      )}
+      <p className="muted small">If recordings ever come out silent or cut short with this on, switch it off and tell me: some iPhones don't like doing both at once.</p>
     </div>
   );
 }

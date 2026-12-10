@@ -8,6 +8,7 @@
 //            these get stitched back into a note the next time Pocket opens.
 //  - deletions: notes you deleted that the server still has. Sync deletes them there too, then forgets them.
 import Dexie, { type EntityTable } from "dexie";
+import { wordsTitle } from "./speech";
 
 // local = only on this phone; uploaded = the server has the audio (step 2); transcribed = it has text (step 3)
 export type NoteStatus = "local" | "uploaded" | "transcribed";
@@ -29,6 +30,7 @@ export type Note = {
   transcript?: string; // what you said, written out by the server (step 3)
   title?: string;
   tAttempts?: number;
+  wordsBy?: "phone"; // written out free by the phone while recording (less accurate than the AI)
   eNextTryAt?: number; // step 6: when to try fingerprinting this idea again (after a failure or today's limit)  // failed transcription tries in a row
   tNextTryAt?: number; // don't ask the server to write it out again before this
   tError?: string;     // why the last transcription failed
@@ -49,7 +51,7 @@ export type Topic = { id: string; name: string; createdAt: number };
 export type Deletion = { id: string; remotePath?: string };
 // Step 6: an idea's "meaning fingerprint" (512 numbers from OpenAI), and how alike two ideas are (0 to 1).
 // Both stay on this phone; the server never stores them. `linked` = already compared with every other idea.
-export type Vector = { id: string; v: number[]; linked?: 0 | 1 };
+export type Vector = { id: string; v: number[]; linked?: 0 | 1; src?: "words" }; // src "words": the free fingerprint made on the phone
 export type Link = { key: string; a: string; b: string; sim: number; rejected?: 1 }; // key = "a|b" with a < b
 export type DraftChunk = { seq?: number; draftId: string; startedAt: number; mime: string; topicId: string | null; replyTo?: string; blob: Blob };
 
@@ -79,8 +81,10 @@ export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now()
 
 // Save a finished recording: the note, its audio and the clearing of its draft pieces happen together, or not at all.
 // (If the phone died halfway, the draft pieces would still be there and get recovered: a duplicate, never a loss.)
-export async function saveRecording(d: PocketDB, r: { blob: Blob; mime: string; startedAt: number; durationMs: number; topicId: string | null; recovered?: boolean; draftId?: string; replyTo?: string }): Promise<Note> {
-  const note: Note = { id: newId(), createdAt: r.startedAt, durationMs: r.durationMs, mime: r.mime, size: r.blob.size, topicId: r.topicId, status: "local", ...(r.recovered ? { recovered: true } : {}), ...(r.replyTo ? { replyTo: r.replyTo } : {}) };
+export async function saveRecording(d: PocketDB, r: { blob: Blob; mime: string; startedAt: number; durationMs: number; topicId: string | null; recovered?: boolean; draftId?: string; replyTo?: string; words?: string }): Promise<Note> {
+  const words = r.words?.replace(/\s+/g, " ").trim(); // what the phone heard while recording (free writing-out), if anything
+  const note: Note = { id: newId(), createdAt: r.startedAt, durationMs: r.durationMs, mime: r.mime, size: r.blob.size, topicId: r.topicId, status: "local", ...(r.recovered ? { recovered: true } : {}), ...(r.replyTo ? { replyTo: r.replyTo } : {}),
+    ...(words ? { transcript: words, title: r.replyTo ? undefined : wordsTitle(words), wordsBy: "phone" as const } : {}) };
   await d.transaction("rw", d.notes, d.audio, d.drafts, async () => {
     await d.notes.add(note);
     await d.audio.add({ id: note.id, blob: r.blob });

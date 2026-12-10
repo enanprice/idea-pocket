@@ -31,6 +31,7 @@ class FakeServer implements Remote {
   async transcribe(id: string, opts?: { title?: boolean }) {
     this.tCalls++; this.tOpts.push(opts);
     if (this.tFail === "network") throw new RemoteError("Couldn't reach the server", 0);
+    if ((this.tFail as string) === "off") throw new RemoteError("AI writing-out is switched off (no OpenAI key yet).", 503, undefined, undefined, "off");
     if (this.tFail === "limit") throw new RemoteError("Today's limit of 30 transcriptions is used up.", 429, 86_400_000);
     if (this.tFail === "too-long") throw new RemoteError("Too long to write out", 413, undefined, true);
     if (this.tFail === "broken") throw new RemoteError("Transcription failed: OpenAI 500", 502);
@@ -44,12 +45,14 @@ class FakeServer implements Remote {
   async embed(ids: string[]) {
     this.eCalls.push(ids);
     if (this.eFail === "network") throw new RemoteError("Couldn't reach the server", 0);
+    if ((this.eFail as string) === "off") throw new RemoteError("AI writing-out is switched off (no OpenAI key yet).", 503, undefined, undefined, "off");
     if (this.eFail === "limit") throw new RemoteError("Today's limit for spotting repeats is used up.", 429, 86_400_000);
     const out: Record<string, number[]> = {};
     for (const id of ids) { const t = this.notes.get(id)?.transcript; if (t) out[id] = WORDS.map(w => (t.toLowerCase().includes(w) ? 1 : 0)) }
     return out;
   }
 }
+const aiPrints = () => d.vectors.filter(v => v.src !== "words").count();
 const WORDS = ["boat", "van", "sell", "coffee", "market", "app", "pocket", "ideas", "build", "garden"];
 
 let d: PocketDB, server: FakeServer, n = 0;
@@ -355,7 +358,7 @@ describe("spotting repeats (step 6)", () => {
     const r = await syncOnce(d, server, "u");
     expect(r.embedded).toBe(3);
     expect(server.eCalls.flat()).not.toContain(reply.id);
-    expect(await d.vectors.count()).toBe(3);
+    expect(await aiPrints()).toBe(3);
     const groups = echoGroups(await d.notes.toArray(), await d.links.toArray());
     expect(groups.get(b.id)!.map(n => n.id)).toEqual([a.id, b.id]);
     expect(groups.has(c.id)).toBe(false);
@@ -380,7 +383,7 @@ describe("spotting repeats (step 6)", () => {
     await syncOnce(d, server, "u");
     expect(server.eCalls.map(c => c.length)).toEqual([EMBED_BATCH, EMBED_BATCH]);
     await syncOnce(d, server, "u");
-    expect(await d.vectors.count()).toBe(120);
+    expect(await aiPrints()).toBe(120);
   });
 
   it("waits for tomorrow when the daily limit is used up, and just tries again later with no signal", async () => {
@@ -394,10 +397,10 @@ describe("spotting repeats (step 6)", () => {
     expect(server.eCalls).toEqual([]); // still waiting
     server.eFail = "network";
     await syncOnce(d, server, "u", { force: true });
-    expect(await d.vectors.count()).toBe(0);
+    expect(await aiPrints()).toBe(0);
     server.eFail = false;
     await syncOnce(d, server, "u", { force: true });
-    expect(await d.vectors.count()).toBe(1);
+    expect(await aiPrints()).toBe(1);
   });
 
   it("deleting an idea forgets its fingerprint and links", async () => {
@@ -415,5 +418,38 @@ describe("spotting repeats (step 6)", () => {
     await decide(d, a.id, "kill", { now: a.createdAt }); // killed before the second time it was said
     const group = echoGroups(await d.notes.toArray(), await d.links.toArray()).get(b.id)!;
     expect(echoLine(group[1], group)).toMatch(/You killed this on .*It came back anyway/);
+  });
+});
+
+describe("free mode (no AI keys on the server yet)", () => {
+  it("keeps words the phone heard, never asks the server to write those out, and spots repeats for free", async () => {
+    server.tFail = "off" as never; server.eFail = "off" as never;
+    const a = await saveRecording(d, { blob: new Blob(["v"], { type: "audio/mp4" }), mime: "audio/mp4", startedAt: 1000, durationMs: 2000, topicId: null, words: "I should sell the van and buy a boat" });
+    const b = await saveRecording(d, { blob: new Blob(["v"], { type: "audio/mp4" }), mime: "audio/mp4", startedAt: 2000, durationMs: 2000, topicId: null, words: "honestly the boat idea again, sell the van, buy a boat" });
+    expect(a).toMatchObject({ title: "I should sell the van and…", wordsBy: "phone" });
+    const r = await syncOnce(d, server, "u", { now: 5000 });
+    expect(server.tCalls).toBe(0); // it already has words
+    expect(server.notes.get(a.id)).toMatchObject({ transcript: "I should sell the van and buy a boat" });
+    expect(r.aiOff).toBe(true);    // fingerprints: the server said AI is off
+    expect(echoGroups(await d.notes.toArray(), await d.links.toArray()).get(b.id)!.map(n => n.id)).toEqual([a.id, b.id]);
+  });
+  it("audio-only notes wait quietly instead of erroring", async () => {
+    server.tFail = "off" as never;
+    const n1 = await record(1000);
+    const r = await syncOnce(d, server, "u", { now: 5000 });
+    expect(r).toMatchObject({ aiOff: true, tFailed: 0 });
+    expect(r.tError).toBeUndefined();
+    expect(await d.notes.get(n1.id)).toMatchObject({ status: "uploaded", tError: "AI writing-out is off", tNextTryAt: 5000 + 12 * 3600e3 });
+    await syncOnce(d, server, "u", { now: 6000 });
+    expect(server.tCalls).toBe(1); // didn't ask again
+  });
+  it("swaps the free fingerprint for the AI one when AI is switched on", async () => {
+    server.eFail = "off" as never;
+    await saveRecording(d, { blob: new Blob(["v"], { type: "audio/mp4" }), mime: "audio/mp4", startedAt: 1000, durationMs: 2000, topicId: null, words: "plant a herb garden" });
+    await syncOnce(d, server, "u", { now: 5000 });
+    expect((await d.vectors.toArray())[0].src).toBe("words");
+    server.eFail = false;
+    await syncOnce(d, server, "u", { now: 5000 + 13 * 3600e3 });
+    expect((await d.vectors.toArray())[0].src).toBeUndefined();
   });
 });

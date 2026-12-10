@@ -241,3 +241,6 @@ code { font-size: .9em; }
 .ics-way { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .step-out { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 15px; }
 a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }
+
+/* Free writing-out: the last words heard, while recording. Fixed height so nothing below jumps. */
+.rec-heard { margin: 0; height: 2.9em; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; text-align: center; color: var(--muted); font-size: 15px; line-height: 1.45; max-width: 30ch; }

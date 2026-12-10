@@ -177,6 +177,7 @@ function NoteSheet({ note, topics, onClose, group }: { note: Note; topics: { id:
           <details className="said">
             <summary>What you said</summary>
             <p>{note.transcript || "Nothing heard."}</p>
+            {note.wordsBy === "phone" && <p className="muted small">Written down by your iPhone while you spoke (free), so expect the odd wrong word.</p>}
           </details>
         )}
 

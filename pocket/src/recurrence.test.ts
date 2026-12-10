@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { PocketDB, type Link, type Note } from "./db";
-import { cosine, echoGroups, echoLine, linkNew, oncePerEcho, pairKey, separate } from "./recurrence";
+import { cosine, echoGroups, echoLine, linkNew, oncePerEcho, pairKey, SENSITIVITY, separate, wordPrint, wordsScale } from "./recurrence";
 
 const DAY = 86400e3;
 const note = (id: string, day: number, p: Partial<Note> = {}): Note => ({ id, createdAt: Date.UTC(2026, 0, day), durationMs: 0, mime: "", size: 0, topicId: null, status: "transcribed", ...p } as Note);
@@ -71,5 +71,21 @@ describe("once per echo", () => {
     const groups = echoGroups([a, b, c, x], [link("a", "c", 0.9)], 0.68);
     expect(oncePerEcho([a, b, c, x], groups).map(n => n.id)).toEqual(["c", "b", "x"]);
     expect(oncePerEcho([b, x], groups).map(n => n.id)).toEqual(["b", "x"]);
+  });
+});
+
+describe("the free fingerprint (words, no AI)", () => {
+  const same = (a: string, b: string) => wordsScale(cosine(wordPrint(a), wordPrint(b)));
+  it("calls the same idea in mostly the same words a repeat", () => {
+    expect(same("I should sell the van and buy a boat", "honestly I keep thinking, sell the van, get a boat")).toBeGreaterThanOrEqual(SENSITIVITY.normal);
+    expect(same("Podcast about local history walks", "a podcast about history walks around town")).toBeGreaterThanOrEqual(SENSITIVITY.normal);
+  });
+  it("doesn't call it a repeat when only one word matches, or none", () => {
+    expect(same("buy milk", "buy a boat")).toBeLessThan(SENSITIVITY.normal);
+    expect(same("coffee stand at the market", "market research for my app")).toBeLessThan(SENSITIVITY.normal);
+    expect(same("plant a herb garden", "learn the guitar")).toBeLessThan(0.5);
+  });
+  it("ignores filler words and simple word endings", () => {
+    expect(cosine(wordPrint("the boats and the vans"), wordPrint("boat van"))).toBeCloseTo(1);
   });
 });

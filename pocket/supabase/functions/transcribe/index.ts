@@ -179,7 +179,7 @@ Deno.serve(async req => {
     const userId = token ? (await user.auth.getUser(token)).data.user?.id ?? null : null;
 
     const deps: Deps = {
-      userId, limits: LIMITS,
+      userId, limits: LIMITS, features: { openai: !!env("OPENAI_API_KEY"), claude: !!env("ANTHROPIC_API_KEY") },
       async getNote(id) {
         const { data, error } = await user.from("notes").select("id,duration_ms,size,mime,audio_path,transcript,title").eq("id", id).maybeSingle();
         if (error) throw error; return data;

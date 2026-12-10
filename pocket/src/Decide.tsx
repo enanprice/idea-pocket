@@ -3,6 +3,7 @@
 //  - Replies + ReplyButton: talk back to an idea. A reply is a short recording linked to the idea; it's backed up and
 //    written out like any note, but isn't an idea of its own (it never shows up in Review or as its own Library entry).
 import { useEffect, useRef, useState } from "react";
+import { LiveWords, phoneWordsOn, speechAvailable } from "./speech";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, decide, editNote, PARK_FOR, saveRecording, type Decision, type Note } from "./db";
 import { MAX_MS, micErrorMessage, VoiceRecorder, WARN_MS } from "./recorder";
@@ -113,6 +114,7 @@ export function ReplyButton({ parent }: { parent: Note }) {
   const [level, setLevel] = useState(0);
   const [err, setErr] = useState("");
   const rec = useRef<VoiceRecorder | null>(null);
+  const live = useRef<LiveWords | null>(null);
   const finishing = useRef(false);
 
   const finish = async () => {
@@ -120,18 +122,22 @@ export function ReplyButton({ parent }: { parent: Note }) {
     finishing.current = true; setPhase("saving");
     try {
       const f = await r.stop();
-      await saveRecording(db, { ...f, topicId: parent.topicId, replyTo: parent.id });
+      const words = await live.current?.finish().catch(() => "") ?? "";
+      await saveRecording(db, { ...f, topicId: parent.topicId, replyTo: parent.id, words });
       requestSync();
     } catch (e) { setErr("Couldn't save that reply: " + ((e as Error)?.message || e)) }
-    finally { rec.current = null; finishing.current = false; setPhase("idle"); setLevel(0); setMs(0) }
+    finally { rec.current = null; live.current = null; finishing.current = false; setPhase("idle"); setLevel(0); setMs(0) }
   };
   const start = async () => {
     setErr(""); setMs(0); setPhase("starting");
     const r = new VoiceRecorder(db, parent.topicId, { onTick: setMs, onLevel: setLevel, onLimit: () => finish() }, parent.id);
-    try { await r.start(); rec.current = r; setPhase("recording") }
+    try {
+      await r.start(); rec.current = r; setPhase("recording");
+      if (phoneWordsOn() && speechAvailable()) { const w = new LiveWords(); if (w.start()) live.current = w } // free words
+    }
     catch (e) { setErr(micErrorMessage(e)); setPhase("idle"); await r.cancel().catch(() => {}) }
   };
-  const cancel = async () => { const r = rec.current; rec.current = null; await r?.cancel(); setPhase("idle"); setLevel(0); setMs(0) };
+  const cancel = async () => { const r = rec.current; rec.current = null; live.current?.cancel(); live.current = null; await r?.cancel(); setPhase("idle"); setLevel(0); setMs(0) };
   // iPhones cut the mic when you leave the app: save what's there.
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === "hidden" && rec.current) finish() };

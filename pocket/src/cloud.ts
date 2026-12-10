@@ -78,8 +78,8 @@ export async function callFunction(sb: SupabaseClient, body: Record<string, unkn
   if (!error) return data;
   const res = (error as { context?: unknown }).context;
   if (!(res instanceof Response)) throw new RemoteError("Couldn't reach the server", 0);
-  const b = await res.json().catch(() => null) as { error?: string; message?: string; retryAt?: number; permanent?: boolean } | null;
-  throw new RemoteError(b?.error || b?.message || `Server said ${res.status}`, res.status, b?.retryAt, b?.permanent);
+  const b = await res.json().catch(() => null) as { error?: string; message?: string; retryAt?: number; permanent?: boolean; code?: string } | null;
+  throw new RemoteError(b?.error || b?.message || `Server said ${res.status}`, res.status, b?.retryAt, b?.permanent, b?.code);
 }
 
 // Step 5: ask Claude for one small first step for an idea (uses one of today's AI calls).
