@@ -126,10 +126,10 @@ export function echoLine(note: Note, group: Note[]): string {
   // Only a verdict given BEFORE this mention was said counts: it "came back" after you'd decided.
   const before = (d: string) => others.find(o => o.decision === d && (o.decidedAt ?? Infinity) < note.createdAt);
   const killed = before("kill"), parked = before("park"), doing = before("do");
-  if (killed) return `You killed this on ${short(killed.decidedAt ?? killed.createdAt)}. It came back anyway.`;
+  if (killed) return `You dropped this on ${short(killed.decidedAt ?? killed.createdAt)}. It came back anyway.`;
   if (doing?.doneAt) return `You already took the first step on this one. Saying it again sounds like round two.`;
-  if (doing) return `You're already doing this one. Saying it again counts as enthusiasm.`;
-  if (parked) return `Parked on ${short(parked.decidedAt ?? parked.createdAt)}. It didn't stay parked.`;
+  if (doing) return `You've already started this one. Saying it again counts as enthusiasm.`;
+  if (parked) return `You saved this for later on ${short(parked.decidedAt ?? parked.createdAt)}. It didn't wait.`;
   if (n === 2) return `You've said this before, on ${short(first.createdAt)}.`;
   if (n === 3) return `Third time this one's come up. It's knocking.`;
   if (n <= 5) return `${n} times since ${short(first.createdAt)}. Not a passing thought any more.`;

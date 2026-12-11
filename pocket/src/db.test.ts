@@ -1,7 +1,7 @@
 // Tests for the parts that must never lose a recording. Run with: npm test
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addTopic, deleteNote, PocketDB, recoverDrafts, saveRecording } from "./db";
+import { addTopic, addWritten, deleteNote, deleteTopic, editTopic, PocketDB, recoverDrafts, saveRecording, topicPath } from "./db";
 
 let d: PocketDB, n = 0;
 beforeEach(() => { d = new PocketDB("test-" + n++) });
@@ -61,5 +61,50 @@ describe("topics", () => {
     const a = await addTopic(d, "Business"), b = await addTopic(d, "  business ");
     expect(b.id).toBe(a.id);
     expect(await d.topics.count()).toBe(1);
+  });
+});
+
+describe("topics and subtopics", () => {
+  it("makes a subtopic under a topic, and never three levels deep", async () => {
+    const music = await addTopic(d, "Music"), lyrics = await addTopic(d, "Lyrics", music.id);
+    expect(lyrics.parentId).toBe(music.id);
+    const deeper = await addTopic(d, "Choruses", lyrics.id); // asked to go under a subtopic: lands under the main topic
+    expect(deeper.parentId).toBe(music.id);
+    expect(topicPath(await d.topics.toArray(), lyrics.id)).toBe("Music › Lyrics");
+    expect(topicPath(await d.topics.toArray(), null)).toBe("No topic");
+  });
+
+  it("the same name can live under two different topics", async () => {
+    const a = await addTopic(d, "Music"), b = await addTopic(d, "YouTube");
+    const x = await addTopic(d, "Ideas", a.id), y = await addTopic(d, "ideas", b.id);
+    expect(x.id).not.toBe(y.id);
+    expect((await addTopic(d, "IDEAS", a.id)).id).toBe(x.id);
+  });
+
+  it("won't put a topic that has subtopics under another topic", async () => {
+    const a = await addTopic(d, "Music"), b = await addTopic(d, "Work");
+    await addTopic(d, "Lyrics", a.id);
+    await editTopic(d, a.id, { parentId: b.id });
+    expect((await d.topics.get(a.id))?.parentId).toBeNull();
+  });
+
+  it("deleting a topic lets its ideas float and lifts its subtopics up", async () => {
+    const a = await addTopic(d, "Music"), sub = await addTopic(d, "Lyrics", a.id);
+    const note = await saveRecording(d, { blob: audio("x"), mime: "audio/mp4", startedAt: 1, durationMs: 1000, topicId: a.id });
+    await deleteTopic(d, a.id);
+    expect((await d.notes.get(note.id))?.topicId).toBeNull();
+    expect((await d.topics.get(sub.id))?.parentId).toBeNull();
+    expect(await d.deletions.get(a.id)).toMatchObject({ kind: "topic" });
+  });
+});
+
+describe("written add-ons", () => {
+  it("are stored under the idea, as text with no recording", async () => {
+    const idea = await saveRecording(d, { blob: audio("x"), mime: "audio/mp4", startedAt: 1, durationMs: 1000, topicId: null });
+    const w = await addWritten(d, idea, "  Could  sell it at markets  ");
+    expect(w).toMatchObject({ replyTo: idea.id, noAudio: true, transcript: "Could sell it at markets", mime: "text/plain", status: "local" });
+    expect(await d.audio.get(w.id)).toBeUndefined();
+    await deleteNote(d, idea.id); // deleting the idea takes its add-ons with it
+    expect(await d.notes.get(w.id)).toBeUndefined();
   });
 });

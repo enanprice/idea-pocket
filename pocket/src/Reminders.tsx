@@ -52,7 +52,7 @@ export function RemindersCard() {
   return (
     <div className="card">
       <h2>Reminders</h2>
-      <p className="muted">One notification a day at most, and only when something needs you: ideas waiting for a verdict, one back from parking, or a first step you haven't done yet. Nothing to say, no notification.</p>
+      <p className="muted">One notification a day at most, and only when something needs you: ideas waiting for a second look, one you saved for later that's due back, or a first step you haven't done yet. Nothing to say, no notification.</p>
       {blocked ? <p className="warn-box">{blocked}</p> : (
         <>
           <div className="row remind-row">

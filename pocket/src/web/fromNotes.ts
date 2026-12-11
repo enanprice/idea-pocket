@@ -1,27 +1,42 @@
-// Builds the Cosmic Web from your real ideas (step 6): topics are the clusters, lines join ideas whose meaning
-// fingerprints are alike, and a tight knot of 3+ related ideas becomes a constellation ("maybe one bigger idea").
-import { displayTitle, type Link as Pair, type Note } from "../db";
+// Builds the Cosmic Web from your real ideas: topics and subtopics are the stars, ideas circle them (or float free
+// if they have no topic), lines join ideas whose meaning fingerprints are alike, and a tight knot of 3+ linked ideas
+// becomes a cluster. Everything shown comes from your own notes: dates, times said, verdicts, what you added later.
+import { displayTitle, isWritten, type Link as Pair, type Note, type Topic as DbTopic } from "../db";
 import { RELATED } from "../recurrence";
-import type { WebData } from "./types";
+import { topicColours } from "../topicColors";
+import { FLOAT, rootOf, type AddOn, type WebData } from "./types";
 
 export const MAX_IDEAS = 150, MAX_LINES_PER_IDEA = 3;
-const COLORS = ["#5fd39a", "#b48cff", "#ff7a59", "#4cc3ff", "#ff5c8a", "#f2c94c", "#7be0d6", "#e59cff"];
-const STOP = new Set("about after again also because been before being could doing don't from going have just like maybe more really should something that their them then there these thing things think this those want what when where which while with would your actually basically".split(" "));
+const STOP = new Set("about after again also because been before being could doing don't from going have just like maybe more really should something that their them then there these thing things think this those want what when where which while with would your actually basically kind sort pretty people make made into than very much some even well".split(" "));
 const words = (t: string) => new Set((t.toLowerCase().match(/[a-z']{4,}/g) || []).filter(w => !STOP.has(w)));
+const list = (ws: string[]) => (ws.length < 2 ? ws.join("") : ws.slice(0, -1).join(", ") + " and " + ws[ws.length - 1]);
 
-export function buildWeb(notes: Note[], topics: { id: string; name: string }[], pairs: Pair[], groups: Map<string, Note[]>): WebData {
-  // Living ideas only (killed ones stay in the Library), one dot per idea even if you said it five times.
+export function buildWeb(notes: Note[], topics: DbTopic[], pairs: Pair[], groups: Map<string, Note[]>): WebData {
+  // Living ideas only (dropped ones stay in the Library), one dot per idea even if you said it five times.
   const seen = new Set<string>();
   const ideas = notes.filter(n => !n.replyTo && n.decision !== "kill" && (n.title || n.transcript)).sort((a, b) => b.createdAt - a.createdAt)
     .filter(n => { const k = groups.get(n.id)?.[0].id ?? n.id; if (seen.has(k)) return false; seen.add(k); return true })
     .slice(0, MAX_IDEAS);
   const rep = new Map<string, string>(); // any mention -> the dot that stands for it
   for (const n of ideas) for (const m of groups.get(n.id) || [n]) rep.set(m.id, n.id);
-  const known = new Map(topics.map(t => [t.id, t.name]));
-  const topicOf = (n: Note) => (n.topicId && known.has(n.topicId) ? n.topicId : "_unsorted");
-  const used = [...new Set(ideas.map(topicOf))];
+  const known = new Set(topics.map(t => t.id));
+  const topicOf = (n: Note) => (n.topicId && known.has(n.topicId) ? n.topicId : FLOAT);
+  const colours = topicColours(topics);
+  // Topics with ideas in them, plus the main topic of any subtopic that has some.
+  const used = new Set(ideas.map(topicOf).filter(t => t !== FLOAT));
+  for (const id of [...used]) { const p = topics.find(t => t.id === id)?.parentId; if (p && known.has(p)) used.add(p) }
+  const webTopics = topics.filter(t => used.has(t.id)).map(t => ({ id: t.id, name: t.name, color: colours.get(t.id)!, parentId: t.parentId && known.has(t.parentId) ? t.parentId : null }));
   const text = (n: Note) => (n.transcript || n.idea || "").replace(/\s+/g, " ").trim();
   const byId = new Map(ideas.map(n => [n.id, n]));
+
+  // What was added to each idea later (to any of the times you said it), oldest first.
+  const addOns = new Map<string, AddOn[]>();
+  for (const n of notes) {
+    if (!n.replyTo || !rep.has(n.replyTo)) continue;
+    const k = rep.get(n.replyTo)!;
+    addOns.set(k, [...(addOns.get(k) || []), { kind: isWritten(n) ? "text" as const : "voice" as const, text: (n.transcript || "").trim(), at: n.createdAt }]);
+  }
+  for (const a of addOns.values()) a.sort((x, y) => x.at - y.at);
 
   // Strongest lines first; each dot keeps at most a few so the web stays readable.
   const degree = new Map<string, number>(), lines = new Map<string, { a: string; b: string; sim: number }>();
@@ -33,31 +48,42 @@ export function buildWeb(notes: Note[], topics: { id: string; name: string }[], 
     if (lines.has(id) || (degree.get(a) || 0) >= MAX_LINES_PER_IDEA || (degree.get(b) || 0) >= MAX_LINES_PER_IDEA) continue;
     lines.set(id, { a, b, sim: p.sim }); degree.set(a, (degree.get(a) || 0) + 1); degree.set(b, (degree.get(b) || 0) + 1);
   }
+  const root = (n: Note) => { const t = topicOf(n); return t === FLOAT ? FLOAT + n.id : rootOf(webTopics, t) };
+  const wordsOf = (n: Note) => words(displayTitle(n) + " " + text(n) + " " + (addOns.get(n.id) || []).map(a => a.text).join(" "));
   const links = [...lines].map(([id, l]) => {
-    const A = byId.get(l.a)!, B = byId.get(l.b)!, cross = topicOf(A) !== topicOf(B);
-    const wb = words(displayTitle(B) + " " + text(B)), shared = [...words(displayTitle(A) + " " + text(A))].filter(w => wb.has(w)).slice(0, 3);
+    const A = byId.get(l.a)!, B = byId.get(l.b)!, wb = wordsOf(B), shared = [...wordsOf(A)].filter(w => wb.has(w)).slice(0, 3);
     return {
-      id, a: l.a, b: l.b, cross, strength: l.sim >= 0.68 ? 3 : l.sim >= 0.58 ? 2 : 1,
-      reason: shared.length ? `“${displayTitle(A)}” and “${displayTitle(B)}” both come back to ${shared.join(", ")}.` : `“${displayTitle(A)}” and “${displayTitle(B)}” are about similar things, in different words.`,
-      person: cross ? "Different topics, same thread. What you keep circling says more about you than either idea does." : undefined
+      id, a: l.a, b: l.b, cross: root(A) !== root(B), sim: Math.round(l.sim * 100) / 100, shared,
+      strength: l.sim >= 0.68 ? 3 : l.sim >= 0.58 ? 2 : 1,
+      reason: shared.length ? `Both mention ${list(shared)}.` : "Alike in meaning, though they use different words."
     };
   });
 
-  // Constellations: groups of 3+ dots joined by fairly strong lines.
+  // Clusters: groups of 3+ dots joined by fairly strong lines.
   const parent = new Map(ideas.map(n => [n.id, n.id]));
   const find = (x: string): string => (parent.get(x) === x ? x : find(parent.get(x)!));
   for (const l of lines.values()) if (l.sim >= 0.6) parent.set(find(l.a), find(l.b));
   const clusters = new Map<string, string[]>();
   for (const n of ideas) { const r = find(n.id); clusters.set(r, [...(clusters.get(r) || []), n.id]) }
-  const constellations = [...clusters.values()].filter(c => c.length >= 3).slice(0, 5).map(ids => ({
-    id: "c-" + ids.slice().sort()[0], ideaIds: ids, title: `${ids.length} ideas pulling together`,
-    text: `${ids.map(i => `“${displayTitle(byId.get(i)!)}”`).join(", ")} keep landing near each other. Maybe they're one bigger idea.`,
-    step: "Pick the one you'd start this week, and let the others feed into it."
-  }));
+  const constellations = [...clusters.values()].filter(c => c.length >= 3).slice(0, 5).map(ids => {
+    const count = new Map<string, number>();
+    for (const i of ids) for (const w of wordsOf(byId.get(i)!)) count.set(w, (count.get(w) || 0) + 1);
+    const common = [...count].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w]) => w);
+    const nTopics = new Set(ids.map(i => root(byId.get(i)!))).size;
+    return {
+      id: "c-" + ids.slice().sort()[0], ideaIds: ids,
+      title: common.length ? common.map(w => w[0].toUpperCase() + w.slice(1)).join(" · ") : `${ids.length} ideas close together`,
+      text: `${ids.length} ideas${nTopics > 1 ? ` from ${nTopics} topics` : ""} sit close together in meaning${common.length ? `. Words they share: ${list(common)}` : ""}.`
+    };
+  });
 
   return {
-    topics: used.map((id, i) => ({ id, name: id === "_unsorted" ? "Unsorted" : known.get(id)!, color: id === "_unsorted" ? "#9fb0a8" : COLORS[i % COLORS.length] })),
-    ideas: ideas.map(n => ({ id: n.id, topicId: topicOf(n), title: displayTitle(n), idea: text(n).slice(0, 160) + (text(n).length > 160 ? "…" : ""), why: n.why, step: n.nextStep })),
+    topics: webTopics,
+    ideas: ideas.map(n => ({
+      id: n.id, topicId: topicOf(n), title: displayTitle(n), idea: text(n).slice(0, 220) + (text(n).length > 220 ? "…" : ""),
+      createdAt: n.createdAt, lengthMs: n.noAudio ? 0 : n.durationMs, said: groups.get(n.id)?.length || 1, verdict: n.decision, step: n.nextStep, why: n.why,
+      addOns: addOns.get(n.id) || []
+    })),
     links, constellations
   };
 }

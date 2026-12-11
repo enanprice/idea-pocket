@@ -19,7 +19,7 @@ export type RemoteNote = {
   decision?: string | null; decided_at?: string | null; park_until?: string | null; next_step?: string | null; done_at?: string | null; reply_to?: string | null;
 };
 export const BASE_COLS = ["id", "created_at", "duration_ms", "mime", "size", "topic_id", "audio_path", "recovered", "transcript", "title"] as const;
-export type RemoteTopic = { id: string; name: string; created_at: string };
+export type RemoteTopic = { id: string; name: string; created_at: string; parent_id?: string | null; color?: string | null };
 
 export interface Remote {
   uploadAudio(path: string, blob: Blob, mime: string): Promise<void>; // must overwrite, not fail, if it's already there
@@ -27,6 +27,7 @@ export interface Remote {
   upsertNotes(rows: RemoteNote[]): Promise<void | { partial: true }>;
   upsertTopics(rows: RemoteTopic[]): Promise<void>;
   deleteNotes(items: { id: string; path?: string }[]): Promise<void>;
+  deleteTopics(ids: string[]): Promise<void>;
   listNotes(): Promise<RemoteNote[]>;
   listTopics(): Promise<RemoteTopic[]>;
   transcribe(id: string, opts?: { title?: boolean }): Promise<{ transcript: string; title: string }>; // the server function; throws RemoteError
@@ -81,16 +82,16 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
   const res: SyncResult = { uploaded: 0, failed: 0, skipped: 0, pulled: 0, deleted: 0, transcribed: 0, tFailed: 0 };
 
   // 1. Deletions first, so nothing you deleted comes back.
-  const dels = await d.deletions.toArray();
+  const allDels = await d.deletions.toArray(), dels = allDels.filter(x => x.kind !== "topic"), topicDels = allDels.filter(x => x.kind === "topic");
   if (dels.length) {
     await remote.deleteNotes(dels.map(x => ({ id: x.id, path: x.remotePath })));
     await d.deletions.bulkDelete(dels.map(x => x.id));
     res.deleted = dels.length;
   }
 
-  // 2. Topics (notes point at them).
-  const topics = await d.topics.toArray();
-  if (topics.length) await remote.upsertTopics(topics.map(t => ({ id: t.id, name: t.name, created_at: iso(t.createdAt) })));
+  // 2. Topics (notes point at them). Main topics first, so a subtopic's parent is always there before it.
+  const topics = (await d.topics.toArray()).sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId));
+  if (topics.length) await remote.upsertTopics(topics.map(t => ({ id: t.id, name: t.name, created_at: iso(t.createdAt), parent_id: t.parentId ?? null, color: t.color ?? null })));
 
   // 3. Upload waiting notes, oldest first.
   const waiting = await d.notes.where("status").equals("local").sortBy("createdAt");
@@ -128,11 +129,17 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
     } catch (e) { res.error = message(e); if (isNetworkError(e)) return res }
   }
 
+  // 3c. Topics you deleted (their notes were moved off them above).
+  if (topicDels.length) {
+    try { await remote.deleteTopics(topicDels.map(x => x.id)); await d.deletions.bulkDelete(topicDels.map(x => x.id)) }
+    catch (e) { res.error = message(e); if (isNetworkError(e)) return res }
+  }
+
   // 4. Bring down what the server has and this phone doesn't (a new phone, a reinstall, another address).
   const gone = new Set((await d.deletions.toCollection().primaryKeys()) as string[]);
   const haveTopics = new Set((await d.topics.toCollection().primaryKeys()) as string[]);
-  const newTopics = (await remote.listTopics()).filter(t => !haveTopics.has(t.id));
-  if (newTopics.length) await d.topics.bulkAdd(newTopics.map(t => ({ id: t.id, name: t.name, createdAt: Date.parse(t.created_at) })));
+  const newTopics = (await remote.listTopics()).filter(t => !haveTopics.has(t.id) && !gone.has(t.id));
+  if (newTopics.length) await d.topics.bulkAdd(newTopics.map(t => ({ id: t.id, name: t.name, createdAt: Date.parse(t.created_at), ...(t.parent_id ? { parentId: t.parent_id } : {}), ...(t.color ? { color: t.color } : {}) })));
   const have = new Set((await d.notes.toCollection().primaryKeys()) as string[]);
   const serverNotes = await remote.listNotes();
   const missing = serverNotes.filter(r => !have.has(r.id) && !gone.has(r.id));

@@ -54,9 +54,9 @@ describe("what it says", () => {
     expect(echoLine(g(7)[6], g(7))).toBe("7 times. At this point it's a pattern, not an idea.");
   });
   it("remembers what you decided before you said it again", () => {
-    expect(echoLine(g(2)[1], g(2, { decision: "kill", decidedAt: Date.UTC(2026, 0, 2) }))).toMatch(/killed this on .*came back anyway/);
-    expect(echoLine(g(2)[1], g(2, { decision: "park", decidedAt: 1 }))).toMatch(/didn't stay parked/);
-    expect(echoLine(g(2)[1], g(2, { decision: "do", decidedAt: 1 }))).toMatch(/already doing this one/);
+    expect(echoLine(g(2)[1], g(2, { decision: "kill", decidedAt: Date.UTC(2026, 0, 2) }))).toMatch(/dropped this on .*came back anyway/);
+    expect(echoLine(g(2)[1], g(2, { decision: "park", decidedAt: 1 }))).toMatch(/didn't wait/);
+    expect(echoLine(g(2)[1], g(2, { decision: "do", decidedAt: 1 }))).toMatch(/already started this one/);
     expect(echoLine(g(2)[1], g(2, { decision: "do", decidedAt: 1, doneAt: DAY }))).toMatch(/round two/);
   });
   it("doesn't claim it came back when you decided them all at once", () => {

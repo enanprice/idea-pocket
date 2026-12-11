@@ -18,6 +18,7 @@ const STEP5_COLS = "decision,decided_at,park_until,next_step,done_at,reply_to";
 // "Column not found": the server's tables are from before step 5. Twiceover carries on with the basics.
 const missingColumn = (e: unknown) => { const x = e as { code?: string; message?: string }; return x?.code === "PGRST204" || x?.code === "42703" || /column .* (does not exist|could not find)|could not find the .* column/i.test(x?.message || "") };
 let step5Cols: boolean | undefined; // learnt on first use
+let topicCols: boolean | undefined;  // subtopics and colours (schema.sql run again after the redesign)
 
 export function supabaseRemote(sb: SupabaseClient): Remote {
   return {
@@ -33,7 +34,16 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
       must(await sb.from("notes").upsert(basic));
       return { partial: true as const };
     },
-    async upsertTopics(rows) { must(await sb.from("topics").upsert(rows)) },
+    async upsertTopics(rows) {
+      if (topicCols !== false) {
+        const r = await sb.from("topics").upsert(rows);
+        if (!r.error) { topicCols = true; return }
+        if (!missingColumn(r.error)) throw r.error;
+        topicCols = false;
+      }
+      must(await sb.from("topics").upsert(rows.map(({ id, name, created_at }) => ({ id, name, created_at }))));
+    },
+    async deleteTopics(ids) { must(await sb.from("topics").delete().in("id", ids)) },
     async deleteNotes(items) {
       const paths = items.map(i => i.path).filter((p): p is string => !!p);
       if (paths.length) must(await sb.storage.from("audio").remove(paths));
@@ -48,7 +58,15 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
       }
       return must(await sb.from("notes").select(NOTE_COLS).order("created_at").limit(5000)) as unknown as RemoteNote[];
     },
-    async listTopics() { return must(await sb.from("topics").select("id,name,created_at")) as RemoteTopic[] },
+    async listTopics() {
+      if (topicCols !== false) {
+        const r = await sb.from("topics").select("id,name,created_at,parent_id,color");
+        if (!r.error) { topicCols = true; return r.data as RemoteTopic[] }
+        if (!missingColumn(r.error)) throw r.error;
+        topicCols = false;
+      }
+      return must(await sb.from("topics").select("id,name,created_at")) as RemoteTopic[];
+    },
     // Step 3: the server function (supabase/functions/transcribe) writes the note out and saves it on the server.
     async embed(ids) { return ((await callFunction(sb, { action: "embed", ids })) as { vectors?: Record<string, number[]> })?.vectors || {} },
     async transcribe(id, opts) { return callFunction(sb, { id, ...(opts?.title === false ? { title: false } : {}) }) as Promise<{ transcript: string; title: string }> }
@@ -88,4 +106,19 @@ export async function suggestNextStep(id: string): Promise<string> {
   const r = await callFunction(supabase, { action: "next", id }) as { nextStep?: string };
   if (!r?.nextStep) throw new Error("No suggestion came back. Try again later.");
   return r.nextStep;
+}
+
+// "Dig deeper": the AI searches the web about an idea (or about two linked ideas together). Takes a minute or two.
+export async function researchIdea(id: string, withId?: string): Promise<unknown> {
+  if (!supabase) throw new RemoteError("Digging deeper needs cloud backup switched on.", 0, undefined, true, "nocloud");
+  const r = await callFunction(supabase, { action: "research", id, ...(withId ? { with: withId } : {}) }) as { report?: unknown };
+  if (!r?.report) throw new Error("Nothing came back. Try again later.");
+  return r.report;
+}
+
+// Topic colours picked by what each topic is about.
+export async function colourTopics(topics: { id: string; name: string; subs: string[] }[]): Promise<Record<string, { color: string; why: string }>> {
+  if (!supabase) throw new RemoteError("No server", 0, undefined, true, "off");
+  const r = await callFunction(supabase, { action: "colours", topics }) as { colours?: Record<string, { color: string; why: string }> };
+  return r?.colours || {};
 }

@@ -88,6 +88,10 @@ alter table public.notes add column if not exists done_at timestamptz;
 alter table public.notes add column if not exists reply_to text; -- the idea a voice reply belongs to (no foreign key: a reply can arrive first)
 create index if not exists notes_reply_to on public.notes (reply_to) where reply_to is not null;
 
+-- The redesign: subtopics (a topic can sit under one other topic) and topic colours.
+alter table public.topics add column if not exists parent_id text references public.topics on delete set null;
+alter table public.topics add column if not exists color text check (color is null or color ~ '^#[0-9a-fA-F]{6}$');
+
 -- Step 7: reminders.
 -- Phones you've turned reminders on for. Each row is one phone's "address" for notifications, plus the hour you chose.
 create table if not exists public.push_subs (

@@ -6,7 +6,8 @@
 //  - topics: the topics you make.
 //  - drafts: pieces of a recording that's still going, saved every second. If the app is killed mid-recording,
 //            these get stitched back into a note the next time Twiceover opens.
-//  - deletions: notes you deleted that the server still has. Sync deletes them there too, then forgets them.
+//  - deletions: notes (and topics) you deleted that the server still has. Sync deletes them there too, then forgets them.
+//  - research: "Dig deeper" reports, one per idea or link, kept on this phone.
 import Dexie, { type EntityTable } from "dexie";
 import { wordsTitle } from "./speech";
 
@@ -43,12 +44,16 @@ export type Note = {
   decidedAt?: number;
   parkUntil?: number;  // parked: comes back to Review after this
   doneAt?: number;     // a "do" whose first step you've ticked off
-  replyTo?: string;    // a voice reply: the id of the idea it's about. Replies aren't ideas of their own.
+  replyTo?: string;    // an add-on to an idea (said or written): the id of the idea it's about. Add-ons aren't ideas of their own.
 };
 export type Decision = "do" | "park" | "kill";
 export type Audio = { id: string; blob: Blob };
-export type Topic = { id: string; name: string; createdAt: number };
-export type Deletion = { id: string; remotePath?: string };
+// A topic can sit under one other topic (a subtopic). Only one level deep, so the Library and the web stay readable.
+// color: picked by you, or by the AI from what the topic is about (Settings); unset = the next colour in the palette.
+export type Topic = { id: string; name: string; createdAt: number; parentId?: string | null; color?: string; colorBy?: "you" | "ai" | "guess" };
+export type Deletion = { id: string; remotePath?: string; kind?: "topic" };
+// "Dig deeper": what the AI found when it researched an idea (or the link between two). See src/research.ts.
+export type ResearchRow = { id: string; at: number; report: unknown };
 // Step 6: an idea's "meaning fingerprint" (512 numbers from OpenAI), and how alike two ideas are (0 to 1).
 // Both stay on this phone; the server never stores them. `linked` = already compared with every other idea.
 export type Vector = { id: string; v: number[]; linked?: 0 | 1; src?: "words" }; // src "words": the free fingerprint made on the phone
@@ -63,6 +68,7 @@ export class PocketDB extends Dexie {
   deletions!: EntityTable<Deletion, "id">;
   vectors!: EntityTable<Vector, "id">;
   links!: EntityTable<Link, "key">;
+  research!: EntityTable<ResearchRow, "id">;
   constructor(name = "pocket") {
     super(name);
     this.version(1).stores({
@@ -73,6 +79,7 @@ export class PocketDB extends Dexie {
     });
     this.version(2).stores({ deletions: "id" }); // step 2: remember deletions until the server has them
     this.version(3).stores({ vectors: "id", links: "key, a, b" }); // step 6: spotting repeats
+    this.version(4).stores({ research: "id" }); // "Dig deeper" reports
   }
 }
 
@@ -125,13 +132,57 @@ export async function recoverDrafts(d: PocketDB, activeDraftId?: string): Promis
   return out;
 }
 
-export async function addTopic(d: PocketDB, name: string): Promise<Topic> {
-  const clean = name.trim().slice(0, 40);
-  const existing = (await d.topics.toArray()).find(t => t.name.toLowerCase() === clean.toLowerCase());
+// A new topic, or a subtopic when `parentId` is given. Same name in the same place = the one you already have.
+export async function addTopic(d: PocketDB, name: string, parentId: string | null = null): Promise<Topic> {
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 40);
+  const all = await d.topics.toArray();
+  const parent = parentId ? all.find(t => t.id === parentId) : undefined;
+  const under = parent ? (parent.parentId || parent.id) : null; // a subtopic of a subtopic goes under the main topic
+  const existing = all.find(t => t.name.toLowerCase() === clean.toLowerCase() && (t.parentId || null) === under);
   if (existing) return existing;
-  const t: Topic = { id: newId(), name: clean, createdAt: Date.now() };
+  const t: Topic = { id: newId(), name: clean, createdAt: Date.now(), ...(under ? { parentId: under } : {}) };
   await d.topics.add(t);
   return t;
+}
+
+// Rename a topic, move it under another (or back to the top), or set its colour.
+// A topic that has subtopics of its own can't become a subtopic (that would make three levels).
+export async function editTopic(d: PocketDB, id: string, patch: { name?: string; parentId?: string | null; color?: string; colorBy?: Topic["colorBy"] }) {
+  const all = await d.topics.toArray(), t = all.find(x => x.id === id); if (!t) return;
+  const p = { ...patch };
+  if (p.name !== undefined) p.name = p.name.replace(/\s+/g, " ").trim().slice(0, 40) || t.name;
+  if (p.parentId !== undefined) {
+    const parent = p.parentId ? all.find(x => x.id === p.parentId) : undefined;
+    if (!parent || parent.id === id || parent.parentId || all.some(x => x.parentId === id)) p.parentId = null;
+  }
+  await d.topics.update(id, p);
+}
+
+// Delete a topic. Its ideas float free (no topic); its subtopics become topics of their own.
+export async function deleteTopic(d: PocketDB, id: string) {
+  const notes = await d.notes.where("topicId").equals(id).toArray();
+  for (const n of notes) await editNote(d, n.id, { topicId: null });
+  await d.transaction("rw", d.topics, d.deletions, async () => {
+    await d.topics.where("id").anyOf((await d.topics.filter(t => t.parentId === id).primaryKeys()) as string[]).modify({ parentId: null });
+    await d.topics.delete(id);
+    await d.deletions.put({ id, kind: "topic" });
+  });
+}
+
+// The topic and, for a subtopic, the topic it sits under: "Music › Lyrics".
+export function topicPath(topics: Topic[], id: string | null): string {
+  const t = id ? topics.find(x => x.id === id) : undefined;
+  if (!t) return "No topic";
+  const parent = t.parentId ? topics.find(x => x.id === t.parentId) : undefined;
+  return parent ? `${parent.name} › ${t.name}` : t.name;
+}
+
+// An add-on you typed instead of saying: stored like a voice add-on with no recording, so it backs up the same way.
+export async function addWritten(d: PocketDB, parent: Note, text: string): Promise<Note> {
+  const clean = text.replace(/[ \t]+/g, " ").trim().slice(0, 4000);
+  const note: Note = { id: newId(), createdAt: Date.now(), durationMs: 0, mime: "text/plain", size: 0, topicId: parent.topicId, status: "local", noAudio: true, transcript: clean, replyTo: parent.id };
+  await d.notes.add(note);
+  return note;
 }
 
 // Change something about a note. If the server already has it, mark it so the next sync sends the change.
@@ -159,6 +210,7 @@ export async function decide(d: PocketDB, id: string, decision: Decision | undef
 
 // What's waiting in Review: ideas with no decision yet, and parked ones whose time is up. Oldest first.
 export const isIdea = (n: Note) => !n.replyTo;
+export const isWritten = (n: Note) => n.mime === "text/plain";
 export const isDue = (n: Note, now = Date.now()) => isIdea(n) && (!n.decision || (n.decision === "park" && (n.parkUntil ?? 0) <= now));
 
 // What a note is called in lists: its title, else its first words, else a holding label.

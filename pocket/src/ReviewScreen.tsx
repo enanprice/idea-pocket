@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, decide, displayTitle, editNote, isDue, isIdea, type Decision, type Note } from "./db";
-import { DecideButtons, NextStep, Replies, ReplyButton } from "./Decide";
+import { DecideButtons, NextStep } from "./Decide";
+import { AddOnButtons, AddOnList } from "./AddOns";
 import { requestSync } from "./syncManager";
 import Player from "./Player";
 import { Echo, EchoMark, useEchoes } from "./Echo";
@@ -13,7 +14,7 @@ import { StepOut } from "./Reminders";
 
 const clock = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
 const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
-const VERB: Record<Decision, string> = { do: "Doing", park: "Parked", kill: "Killed" };
+const VERB: Record<Decision, string> = { do: "Started", park: "Saved for later", kill: "Dropped" };
 
 export default function ReviewScreen() {
   const ideas = useLiveQuery(() => db.notes.orderBy("createdAt").filter(isIdea).toArray(), [], undefined);
@@ -64,14 +65,14 @@ export default function ReviewScreen() {
 
   return (
     <section className="review">
-      <h1>Review</h1>
+      <h1>Second look</h1>
       <p className="muted review-sub">
-        {due.length ? `${due.length} idea${due.length === 1 ? "" : "s"} waiting for a verdict.` : ideas.length ? "Nothing waiting. Every idea has a verdict." : "Ideas you record land here until you decide what to do with them."}
+        {due.length ? `${due.length} idea${due.length === 1 ? "" : "s"} waiting for a second look.` : ideas.length ? "Nothing waiting. You've given every idea its second look." : "Ideas you record wait here until you've slept on them and given them a second look."}
       </p>
 
       {current && (
         <article className="rv-card" key={current.id}>
-          {current.decision === "park" && !planNote && <p className="rv-back">Back from parking · parked {date(current.decidedAt ?? current.createdAt)}</p>}
+          {current.decision === "park" && !planNote && <p className="rv-back">Saved for later on {date(current.decidedAt ?? current.createdAt)} · back for another look</p>}
           <h2 className="rv-title">{displayTitle(current)}</h2>
           <p className="muted small">{date(current.createdAt)}{!current.noAudio && ` · ${clock(current.durationMs)}`} · {topicName(current.topicId)}</p>
           {group && <Echo note={current} group={group} timeline />}
@@ -80,12 +81,12 @@ export default function ReviewScreen() {
             <details className="said"><summary>What you said</summary><p>{current.transcript || "Nothing heard."}</p></details>
           )}
           {(current.idea || current.why) && <p className="rv-old">{current.idea}{current.why ? ` ${current.why}` : ""}</p>}
-          <Replies parent={current} />
-          <ReplyButton parent={current} />
+          <AddOnList parent={current} />
+          <AddOnButtons parent={current} />
 
           {planNote ? (
             <>
-              <p className="rv-verdict do">Doing it.</p>
+              <p className="rv-verdict do">Started. What's the first small step?</p>
               <NextStep note={planNote} onDone={() => setPlanning(null)} inReview />
             </>
           ) : (
@@ -114,14 +115,14 @@ export default function ReviewScreen() {
       )}
       {doing.length > 0 && (
         <div className="rv-section">
-          <h3>Doing <span>{doing.length}</span></h3>
+          <h3>Started <span>{doing.length}</span></h3>
           {doing.map(n => <DoingItem key={n.id} note={n} />)}
         </div>
       )}
       {parked.length > 0 && (
         <details className="rv-section">
-          <summary><h3>Parked <span>{parked.length}</span></h3></summary>
-          {parked.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)} {mark(n)}</b><span className="muted small">back {date(n.parkUntil ?? 0)}</span><button className="linkish" onClick={() => reopen(n)}>Review now</button></p>)}
+          <summary><h3>Later <span>{parked.length}</span></h3></summary>
+          {parked.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)} {mark(n)}</b><span className="muted small">back {date(n.parkUntil ?? 0)}</span><button className="linkish" onClick={() => reopen(n)}>Look now</button></p>)}
         </details>
       )}
       {done.length > 0 && (
@@ -132,7 +133,7 @@ export default function ReviewScreen() {
       )}
       {killed.length > 0 && (
         <details className="rv-section">
-          <summary><h3>Killed <span>{killed.length}</span></h3></summary>
+          <summary><h3>Dropped <span>{killed.length}</span></h3></summary>
           <p className="muted small">Still in the Library and search, in case one comes back to life.</p>
           {killed.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)} {mark(n)}</b><button className="linkish" onClick={() => reopen(n)}>Bring back</button></p>)}
         </details>

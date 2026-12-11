@@ -60,7 +60,7 @@ describe("importing from the old Idea Pocket", () => {
     const saved: Record<string, unknown>[] = []; let uploads = 0, transcribes = 0;
     await syncOnce(d, {
       uploadAudio: async () => { uploads++ }, upsertNotes: async rows => { saved.push(...rows) }, upsertTopics: async () => {},
-      deleteNotes: async () => {}, listNotes: async () => [], listTopics: async () => [], transcribe: async () => { transcribes++; return { transcript: "", title: "" } }, embed: async () => ({})
+      deleteNotes: async () => {}, deleteTopics: async () => {}, listNotes: async () => [], listTopics: async () => [], transcribe: async () => { transcribes++; return { transcript: "", title: "" } }, embed: async () => ({})
     }, "u");
     expect(uploads).toBe(1); // the text-only one has no recording to upload
     expect(transcribes).toBe(0);

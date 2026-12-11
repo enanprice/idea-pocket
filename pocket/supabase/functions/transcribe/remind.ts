@@ -36,7 +36,7 @@ export function digest(notes: RNote[], now: number): Payload | null {
   const step = ideas.filter(n => n.decision === "do" && !n.done_at && n.next_step && NUDGE_STEP_ON_DAYS.includes(Math.floor((now - t(n.decided_at)) / DAY)))
     .sort((a, b) => t(a.decided_at) - t(b.decided_at))[0];
   const lines: string[] = [];
-  if (back[0]) lines.push(`Back from parking: ${name(back[0])}`);
+  if (back[0]) lines.push(`Ready for a second look: ${name(back[0])}`);
   if (step) lines.push(`Still to do: ${cut(step.next_step!, 90)}`);
   if (waiting.length) {
     return { title: `${waiting.length} idea${waiting.length === 1 ? "" : "s"} waiting for a verdict`, body: lines.join("\n") || "A couple of minutes in Review clears them.", tab: "review" };

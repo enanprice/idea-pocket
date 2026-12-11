@@ -9,6 +9,7 @@ import { db, isDue } from "./db";
 import { useEchoes } from "./Echo";
 import { compareLocally, oncePerEcho } from "./recurrence";
 import { runOldImport } from "./importOld";
+import { useAutoColours } from "./topicColors";
 
 // The 3D web is big (it brings a 3D engine), so it only loads the first time you open its tab.
 const RealWeb = lazy(() => import("./web/RealWeb"));
@@ -18,7 +19,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "record", label: "Record", icon: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4" },
   { id: "library", label: "Library", icon: "M4 5h16M4 12h16M4 19h10" },
   { id: "web", label: "Web", icon: "M12 4.5a1.5 1.5 0 1 0 0 .01M5 17a1.5 1.5 0 1 0 0 .01M19 15a1.5 1.5 0 1 0 0 .01M12 6l-6 9.5M12 6l6.5 7.5M6.5 17l11-1.8" },
-  { id: "review", label: "Review", icon: "M5 12l4 4L19 6" },
+  { id: "review", label: "Look again", icon: "M5 12l4 4L19 6" },
   { id: "settings", label: "Settings", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" }
 ];
 
@@ -29,10 +30,11 @@ export default function App() {
     const go = (t: unknown) => { if (TABS.some(x => x.id === t)) setTab(t as Tab) };
     const fromHash = () => { if (location.hash) { go(location.hash.slice(1)); history.replaceState(null, "", location.pathname + location.search) } };
     const fromSw = (e: MessageEvent) => { if (e.data?.pocket === "open") go(e.data.tab) };
+    const fromApp = (e: Event) => go((e as CustomEvent).detail); // e.g. the web's "Open in Library"
     fromHash();
-    addEventListener("hashchange", fromHash);
+    addEventListener("hashchange", fromHash); addEventListener("pocket-tab", fromApp);
     navigator.serviceWorker?.addEventListener("message", fromSw);
-    return () => { removeEventListener("hashchange", fromHash); navigator.serviceWorker?.removeEventListener("message", fromSw) };
+    return () => { removeEventListener("hashchange", fromHash); removeEventListener("pocket-tab", fromApp); navigator.serviceWorker?.removeEventListener("message", fromSw) };
   }, []);
   const [online, setOnline] = useState(navigator.onLine);
   // How many ideas are waiting for a verdict (shown on the Review tab). Re-checked each minute for parked ones coming back.
@@ -41,6 +43,7 @@ export default function App() {
   const echoes = useEchoes();
   const dueNotes = useLiveQuery(() => db.notes.filter(n => isDue(n)).toArray(), [minute], []);
   const due = oncePerEcho(dueNotes, echoes).length; // an idea said three times counts once
+  useAutoColours(useLiveQuery(() => db.topics.toArray(), [])); // "Colour topics by meaning", for topics made since
   useEffect(() => { localStorage.setItem("pocket-tab", tab) }, [tab]);
   // First time this version opens: bring across notes from the old Idea Pocket, if this phone has any.
   useEffect(() => { if (!localStorage.getItem("pocket-old-import")) runOldImport().catch(() => {}) }, []);

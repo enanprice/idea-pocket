@@ -17,7 +17,7 @@ export default defineConfig({
       manifest: {
         name: "Twiceover",
         short_name: "Twiceover",
-        description: "Give every idea a twiceover. Say it now, look again later, then decide: do, park or kill.",
+        description: "Give every idea a twiceover. Say it now, look at it again later with a clear head, and choose what to start.",
         start_url: base,
         scope: base,
         display: "standalone",
@@ -29,7 +29,7 @@ export default defineConfig({
           { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       },
-      workbox: { importScripts: ["push-sw.js"], navigateFallbackDenylist: [/\/api\//, /web-demo/, /\/old\//, /\/app\//], globIgnores: ["**/web-demo.html", "**/webDemo-*"] } // the 3D demo is not part of the offline app
+      workbox: { globPatterns: ["**/*.{js,wasm,css,html}", "**/fraunces-latin-wght-normal-*.woff2"], importScripts: ["push-sw.js"], navigateFallbackDenylist: [/\/api\//, /web-demo/, /\/old\//, /\/app\//], globIgnores: ["**/web-demo.html", "**/webDemo-*"] } // the 3D demo is not part of the offline app
     })
   ]
 });

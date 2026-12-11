@@ -2,7 +2,7 @@
 
 **Give every idea a twiceover.** (A play on "the once-over": you look at each idea twice before you decide.)
 
-Catch ideas by voice in two taps, then decide on each one: do, park or kill.
+Catch ideas by voice in two taps. Later, give each one a second look and choose: start it, save it for later, or drop it.
 Works with no signal. Built as a web app you add to your iPhone's Home Screen.
 
 ## Run it on a computer
@@ -19,6 +19,29 @@ Then open the address it prints. `npm test` runs the tests, `npm run build` make
 GitHub does it. Every push to `main` that changes `pocket/` rebuilds the app and publishes it to GitHub Pages
 (`.github/workflows/build-pocket.yml`). Changes to the server function are put on Supabase by
 `.github/workflows/deploy-functions.yml`.
+
+## The redesign (topics, add-ons, Dig deeper)
+
+**What changed**
+- After every recording you're asked where the idea goes. You can pick a topic, pick a subtopic inside one, make a new one, or choose "No topic: let it float".
+- Topics can hold subtopics, one level deep. Library › a topic's ⋯ button lets you rename it, put it inside another topic, pick its colour or delete it. Deleting a topic doesn't delete its ideas: they float.
+- The Library shows topics as folders that open and close. Each idea also folds open to show what was added to it later, with "Add by voice" and "Add in writing". Add-ons never show as their own dot in the web.
+- The web has:
+  - a search box;
+  - three views: Everything, One topic (a topic with its subtopics on their own), and Across topics (only links between different topics);
+  - plain-English cards, with no chat.
+- **Dig deeper** (on any idea or link) runs real web research and gives you:
+  - who already does this;
+  - the closest existing versions;
+  - real numbers as charts, each with its source;
+  - directions with a first step;
+  - what would have to be true;
+  - the sources it used.
+- **Colour topics by meaning** (Settings): the AI picks each topic's colour from what it's about. With no AI key, it guesses from the topic's name.
+
+**To switch it on**
+- Run `supabase/schema.sql` again (safe to re-run). It adds `parent_id` and `color` to topics. Until you do, subtopics and colours stay on the phone and aren't backed up.
+- Dig deeper and AI colours need `ANTHROPIC_API_KEY`. Dig deeper costs roughly $0.20 to $0.50 each, because it searches and reads several pages. It's capped at `DAILY_RESEARCH` a day (default 5). `RESEARCH_MODEL` sets the model it uses.
 
 ## Cosmic Web (prototype)
 

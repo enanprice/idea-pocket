@@ -10,6 +10,7 @@ import { InstallCard, RemindersCard } from "./Reminders";
 import { AI_OFF } from "./sync";
 import { phoneWordsOn, setPhoneWords, speechAvailable } from "./speech";
 import type { Sensitivity } from "./recurrence";
+import { aiColoursOn, colourByMeaning, setAiColours } from "./topicColors";
 
 const ago = (t?: number) => {
   if (!t) return "never";
@@ -60,6 +61,8 @@ export default function SettingsScreen() {
 
       <WordsCard />
 
+      <ColoursCard />
+
       <RemindersCard />
 
       <EchoCard />
@@ -72,6 +75,7 @@ export default function SettingsScreen() {
         <p className="muted">Writing out on the phone uses the phone's own speech recognition. On iPhone that's Apple's dictation, which may send the sound to Apple to turn it into words. You can switch it off under Writing out.</p>
         <p className="muted">When AI writing-out is switched on, Twiceover's server sends the recording to OpenAI and the written-out words to Anthropic (Claude) for a title. Neither uses data sent through its API to train its models by default; each may keep it for a limited time for safety checks. Twiceover's server doesn't log what you said. There's a daily cap (30 transcriptions, 50 AI calls) so nothing can run up a bill.</p>
         <p className="muted">Repeats are spotted on this phone. When AI is switched on, the server also sends each idea's title and words to OpenAI once, to spot repeats in different words, and gets back a list of numbers describing its meaning (a fingerprint). The fingerprints are kept only on this phone; the comparing happens here too.</p>
+        <p className="muted">“Dig deeper” only runs when you tap it. Twiceover's server sends that idea's words (and anything you added to it) to Anthropic, whose model searches the web and reads the pages it finds; the report is saved on this phone. Up to 5 a day.</p>
         <p className="muted">With reminders on, Twiceover's server looks at your ideas' titles and verdicts once a day to write the nudge. The notification passes through Apple's (or Google's) push service encrypted, so they can't read it.</p>
       </div>
 
@@ -178,6 +182,34 @@ function EchoCard() {
         {(["strict", "normal", "loose"] as const).map(x => <button key={x} role="radio" aria-checked={v === x} className={"chip" + (v === x ? " on" : "")} onClick={() => change(x)}>{x[0].toUpperCase() + x.slice(1)}</button>)}
       </div>
       <p className="muted small">{fingerprinted} idea{fingerprinted === 1 ? "" : "s"} checked so far. New ones are checked when they're backed up and written out.</p>
+    </div>
+  );
+}
+
+// Topic colours that mean something: gold for money, violet for music and so on.
+function ColoursCard() {
+  const [on, setOn] = useState(aiColoursOn);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const run = async (all: boolean) => {
+    setBusy(true); setMsg("");
+    try {
+      const how = await colourByMeaning(all);
+      setMsg(how === "ai" ? "Done: the AI picked a colour for each topic from what it's about." : how === "guess" ? "AI isn't switched on yet, so colours were guessed from each topic's name. Topics it couldn't guess keep their colour." : "Nothing to colour: every topic already has one you picked.");
+      requestSync();
+    } catch (e) { setMsg("Couldn't do that: " + ((e as Error)?.message || e)) }
+    finally { setBusy(false) }
+  };
+  return (
+    <div className="card">
+      <h2>Topic colours</h2>
+      <p className="muted">Colour each topic by what it's about, so money ideas look like money and music ideas look like music, in the Library and the web. With AI switched on the AI picks; without it, Twiceover guesses from the topic's name. Colours you picked yourself are never changed.</p>
+      <label className="check">
+        <input type="checkbox" checked={on} onChange={e => { setAiColours(e.target.checked); setOn(e.target.checked); if (e.target.checked) run(false) }} />
+        Colour topics by meaning
+      </label>
+      {on && <button className="btn small-btn" disabled={busy} onClick={() => run(true)} style={{ justifySelf: "start" }}>{busy ? "Colouring…" : "Redo all colours"}</button>}
+      {msg && <p className="muted small" role="status">{msg}</p>}
     </div>
   );
 }

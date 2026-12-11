@@ -12,7 +12,7 @@ describe("what the nudge says", () => {
   it("counts ideas waiting (including ones back from parking), not replies or decided ones", () => {
     const p = digest([n(), n({ reply_to: "x" }), n({ decision: "kill" }), n({ decision: "park", park_until: iso(NOW - 3600e3), title: "Boat" }), n({ decision: "park", park_until: iso(NOW + DAY) })], NOW)!;
     expect(p.title).toBe("2 ideas waiting for a verdict");
-    expect(p.body).toBe("Back from parking: Boat");
+    expect(p.body).toBe("Ready for a second look: Boat");
   });
   it("stays quiet when nothing needs you", () => {
     expect(digest([n({ decision: "do", decided_at: iso(NOW - DAY), next_step: "Call Sam" }), n({ decision: "kill" })], NOW)).toBeNull();
@@ -70,9 +70,9 @@ describe("when it's sent", () => {
 
 describe("notification requests from the app", () => {
   const d = (p: Partial<Deps> = {}): Deps => ({
-    userId: "u1", features: { openai: true, claude: true }, limits: { transcribe: 1, ai: 1, embed: 1, push: 1 },
+    userId: "u1", features: { openai: true, claude: true }, limits: { transcribe: 1, ai: 1, embed: 1, push: 1, research: 0 },
     getNote: async () => null, takeQuota: vi.fn(async () => true), refundQuota: async () => {}, downloadAudio: async () => new Blob(), transcribe: async () => "",
-    makeTitle: async () => null, getTexts: async () => [], embed: async () => [], getReplies: async () => [], makeNextStep: async () => null, save: async () => {},
+    makeTitle: async () => null, getTexts: async () => [], embed: async () => [], getReplies: async () => [], makeNextStep: async () => null, save: async () => {}, research: async () => null, pickColours: async () => [],
     pushPublicKey: async () => "BKey", mySubs: async () => [sub(), sub({ endpoint: "dead" })],
     sendPush: vi.fn(async (s: Sub) => (s.endpoint === "dead" ? "gone" as const : "ok" as const)), dropSub: vi.fn(async () => {}), ...p
   });

@@ -1,7 +1,7 @@
 // Tests for the upload queue, using a fake server. Run with: npm test
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addTopic, decide, deleteNote, editNote, isDue, PocketDB, saveRecording } from "./db";
+import { addTopic, addWritten, decide, deleteNote, deleteTopic, editNote, isDue, PocketDB, saveRecording } from "./db";
 import { echoGroups, echoLine } from "./recurrence";
 import { playableAudio } from "./audio";
 import { backoffMs, EMBED_BATCH, MAX_TRANSCRIBE_PER_SYNC, RemoteError, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
@@ -28,6 +28,7 @@ class FakeServer implements Remote {
   async deleteNotes(items: { id: string; path?: string }[]) { items.forEach(i => { this.notes.delete(i.id); if (i.path) this.files.delete(i.path) }) }
   async listNotes() { return [...this.notes.values()] }
   async listTopics() { return [...this.topics.values()] }
+  async deleteTopics(ids: string[]) { ids.forEach(id => this.topics.delete(id)) }
   async transcribe(id: string, opts?: { title?: boolean }) {
     this.tCalls++; this.tOpts.push(opts);
     if (this.tFail === "network") throw new RemoteError("Couldn't reach the server", 0);
@@ -417,7 +418,7 @@ describe("spotting repeats (step 6)", () => {
     await syncOnce(d, server, "u");
     await decide(d, a.id, "kill", { now: a.createdAt }); // killed before the second time it was said
     const group = echoGroups(await d.notes.toArray(), await d.links.toArray()).get(b.id)!;
-    expect(echoLine(group[1], group)).toMatch(/You killed this on .*It came back anyway/);
+    expect(echoLine(group[1], group)).toMatch(/You dropped this on .*It came back anyway/);
   });
 });
 
@@ -451,5 +452,39 @@ describe("free mode (no AI keys on the server yet)", () => {
     server.eFail = false;
     await syncOnce(d, server, "u", { now: 5000 + 13 * 3600e3 });
     expect((await d.vectors.toArray())[0].src).toBeUndefined();
+  });
+});
+
+describe("subtopics, colours and written add-ons", () => {
+  it("sends subtopics after their topic, with colour, and brings them down on a new phone", async () => {
+    const music = await addTopic(d, "Music"), lyrics = await addTopic(d, "Lyrics", music.id);
+    await d.topics.update(music.id, { color: "#b48cff" });
+    await syncOnce(d, server, "u");
+    expect(server.topics.get(lyrics.id)).toMatchObject({ parent_id: music.id });
+    expect(server.topics.get(music.id)).toMatchObject({ color: "#b48cff", parent_id: null });
+    const other = new PocketDB("sync-other-" + n++);
+    await syncOnce(other, server, "u");
+    expect(await other.topics.get(lyrics.id)).toMatchObject({ parentId: music.id });
+    expect(await other.topics.get(music.id)).toMatchObject({ color: "#b48cff" });
+    await other.delete();
+  });
+
+  it("deletes a topic on the server too, and doesn't bring it back", async () => {
+    const t = await addTopic(d, "Old");
+    await syncOnce(d, server, "u");
+    await deleteTopic(d, t.id);
+    await syncOnce(d, server, "u");
+    expect(server.topics.has(t.id)).toBe(false);
+    expect(await d.topics.get(t.id)).toBeUndefined();
+    expect(await d.deletions.count()).toBe(0);
+  });
+
+  it("backs up a written add-on with no audio and never asks to write it out", async () => {
+    const idea = await record();
+    await addWritten(d, idea, "Try it at the Saturday market");
+    await syncOnce(d, server, "u");
+    const w = [...server.notes.values()].find(r => r.reply_to === idea.id)!;
+    expect(w).toMatchObject({ audio_path: "", transcript: "Try it at the Saturday market", mime: "text/plain" });
+    expect(server.tCalls).toBe(1); // only the idea itself
   });
 });
