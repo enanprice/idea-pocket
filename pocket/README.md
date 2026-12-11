@@ -214,3 +214,7 @@ Settings › Reminders › Turn on, then "Send a test notification".
 - `src/db.ts`: the on-phone database. A finished recording and the clearing of its pieces are saved as one step.
 - `src/RecordScreen.tsx`: the screen.
 - Tests: `src/db.test.ts`, `src/recorder.test.ts`.
+
+## Logo
+`brand/twiceover-logo.png` is the logo (the "o" is a line-drawn mic in a faint green ring). `brand/icon.svg` is the
+source of the app icons in `public/`. The lettering is Fraunces (free to use, Open Font License).
