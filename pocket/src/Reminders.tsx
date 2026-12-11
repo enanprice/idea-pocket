@@ -14,17 +14,17 @@ const ShareIcon = () => (
   </svg>
 );
 
-// iPhone only: notifications, and storage that iOS won't clear, need Pocket on the Home Screen.
+// iPhone only: notifications, and storage that iOS won't clear, need Twiceover on the Home Screen.
 export function InstallCard() {
   if (!isIOS() || isStandalone()) return null;
   return (
     <div className="card install">
-      <h2>Put Pocket on your Home Screen</h2>
-      <p className="muted">On iPhone, that's the only way Pocket can send you reminders, and it stops iOS from clearing your ideas after a few weeks unused.</p>
+      <h2>Put Twiceover on your Home Screen</h2>
+      <p className="muted">On iPhone, that's the only way Twiceover can send you reminders, and it stops iOS from clearing your ideas after a few weeks unused.</p>
       <ol className="steps">
         <li>In Safari, tap <ShareIcon /> Share (bottom of the screen, or top right on iPad).</li>
         <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-        <li>Open Pocket from its new icon, sign in once more, and turn on reminders here.</li>
+        <li>Open Twiceover from its new icon, sign in once more, and turn on reminders here.</li>
       </ol>
       <p className="muted small">The Home Screen app keeps its own storage, separate from Safari. Your backed-up ideas come back when you sign in there.</p>
     </div>
@@ -44,7 +44,7 @@ export function RemindersCard() {
     setBusy(false); setPrefs(loadPrefs()); setOn(await isOn().catch(() => false));
   };
 
-  const blocked = isIOS() && !isStandalone() ? "Add Pocket to your Home Screen first (see above). iPhone only sends notifications to Home Screen apps."
+  const blocked = isIOS() && !isStandalone() ? "Add Twiceover to your Home Screen first (see above). iPhone only sends notifications to Home Screen apps."
     : !pushSupported() ? "This browser can't show notifications."
     : !sync.configured || !sync.signedIn ? "Sign in under Backup first: reminders are sent by your Supabase server."
     : null;
@@ -58,7 +58,7 @@ export function RemindersCard() {
           <div className="row remind-row">
             {on
               ? <button className="btn" disabled={busy} onClick={() => run(turnOff)}>Turn off</button>
-              : <button className="btn primary" disabled={busy || on === null} onClick={() => run(() => turnOn(prefs.hour).then(() => "On. You'll hear from Pocket at " + hourLabel(prefs.hour) + " when something's waiting."))}>Turn on reminders</button>}
+              : <button className="btn primary" disabled={busy || on === null} onClick={() => run(() => turnOn(prefs.hour).then(() => "On. You'll hear from Twiceover at " + hourLabel(prefs.hour) + " when something's waiting."))}>Turn on reminders</button>}
             <label className="remind-hour">
               <span>at</span>
               <select value={prefs.hour} disabled={busy} onChange={e => { const h = Number(e.target.value); setPrefs(p => ({ ...p, hour: h })); run(() => setHour(h)) }}>
@@ -82,10 +82,10 @@ export function RemindersCard() {
           <li>Tap the name at the top and call it exactly <b>{SHORTCUT_NAME}</b>. Tap Done.</li>
         </ol>
         <div className="row">
-          <a className="btn" href={shortcutUrl("Test from Pocket: delete me")}>Try it</a>
+          <a className="btn" href={shortcutUrl("Test from Twiceover: delete me")}>Try it</a>
           <ShortcutToggle />
         </div>
-        <p className="muted small">If "Try it" made a reminder called "Test from Pocket", tick the box and first steps get an "Add to Reminders" button.</p>
+        <p className="muted small">If "Try it" made a reminder called "Test from Twiceover", tick the box and first steps get an "Add to Reminders" button.</p>
       </details>
 
       <details className="more">
@@ -110,7 +110,7 @@ function ShortcutToggle() {
 function IcsTester() {
   const [way, setWay] = useState<IcsWay>(icsWay);
   const [err, setErr] = useState("");
-  const test = (w: IcsWay) => { setErr(""); openIcs(icsFor({ title: "Test from Pocket: delete me", start: tomorrowAt(loadPrefs().hour), uid: "test-" + Date.now() }), w).catch(e => setErr((e as Error).message)) };
+  const test = (w: IcsWay) => { setErr(""); openIcs(icsFor({ title: "Test from Twiceover: delete me", start: tomorrowAt(loadPrefs().hour), uid: "test-" + Date.now() }), w).catch(e => setErr((e as Error).message)) };
   return (
     <>
       <div className="ics-ways">

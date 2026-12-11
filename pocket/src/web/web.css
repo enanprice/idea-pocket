@@ -35,7 +35,7 @@
 
 .cw-hint { position: absolute; left: 50%; bottom: calc(24px + var(--cw-bottom, env(safe-area-inset-bottom))); transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px; background: #0d1117cc; border: 1px solid #ffffff1a; font-size: 13px; color: #aeb7c2; white-space: nowrap; pointer-events: none; animation: cw-in .6s ease both; }
 
-/* the "Pocket connected the dots" notice, styled like a phone notification */
+/* the "Twiceover connected the dots" notice, styled like a phone notification */
 .cw-notice { position: absolute; left: 12px; right: 64px; top: calc(max(12px, env(safe-area-inset-top)) + 54px); max-width: 420px; margin: 0 auto; text-align: left; display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; border: 1px solid #ffcf3355; background: #15140ef0; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 8px 30px #000a, 0 0 24px #ffcf3322; animation: cw-drop .5s cubic-bezier(.2, .9, .3, 1.2) both; }
 .cw-notice b { color: #ffcf33; font-size: 15px; }
 .cw-notice span { font-size: 14px; color: #d8d3c0; }

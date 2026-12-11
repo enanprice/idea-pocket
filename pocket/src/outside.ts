@@ -2,7 +2,7 @@
 // iPhone treats both differently from desktop browsers, so Settings has "try it" buttons to find what works.
 
 // Apple Reminders: web pages can't add reminders directly, but they can run a Shortcut by name and hand it text.
-export const SHORTCUT_NAME = "Pocket to Reminders";
+export const SHORTCUT_NAME = "Twiceover to Reminders";
 export const shortcutUrl = (text: string) => `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent(text)}`;
 export const shortcutReady = () => localStorage.getItem("pocket-shortcut") === "1";
 
@@ -15,7 +15,7 @@ const fold = (line: string) => { const out: string[] = []; let s = line; while (
 export function icsFor(e: { title: string; notes?: string; start: Date; minutes?: number; uid: string }) {
   const end = new Date(e.start.getTime() + (e.minutes ?? 30) * 60e3);
   return [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Pocket//Ideas//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Twiceover//Ideas//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     "BEGIN:VEVENT", `UID:${e.uid}@pocket`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(e.start)}`, `DTEND:${stamp(end)}`,
     fold(`SUMMARY:${esc(e.title)}`), ...(e.notes ? [fold(`DESCRIPTION:${esc(e.notes)}`)] : []),
     "BEGIN:VALARM", "ACTION:DISPLAY", fold(`DESCRIPTION:${esc(e.title)}`), "TRIGGER:PT0M", "END:VALARM",

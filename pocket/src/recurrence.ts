@@ -1,7 +1,7 @@
 // Step 6: spotting ideas you keep coming back to ("echoes").
 //
 // Each written-out idea gets a fingerprint of its meaning (from OpenAI, via the server). Two ideas whose fingerprints
-// point the same way are about the same thing, even in different words. Pocket compares them here, on the phone:
+// point the same way are about the same thing, even in different words. Twiceover compares them here, on the phone:
 //  - RELATED (similar enough to draw a line in the Cosmic Web)
 //  - SAME (the same idea said again: an echo). Ideas joined by SAME links form one echo group: "said N times".
 // The cut-offs are educated guesses for this model; Settings lets you make echoes stricter or looser, and
@@ -82,7 +82,7 @@ export async function printLocally(d: PocketDB): Promise<number> {
   return rows.length;
 }
 
-// Fingerprint and compare everything on the phone. Runs after each recording and when Pocket opens, signed in or not.
+// Fingerprint and compare everything on the phone. Runs after each recording and when Twiceover opens, signed in or not.
 export async function compareLocally(d: PocketDB) { await printLocally(d); return linkNew(d) }
 
 // Swap in AI fingerprints: the old matches for these ideas go (except "not the same idea", which sticks) and are redone.
@@ -118,7 +118,7 @@ export async function separate(d: PocketDB, id: string, others: string[]) {
 
 const short = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
-// What Pocket says about an echo. Deliberately not the app's usual plain voice: this is the one place it's a bit
+// What Twiceover says about an echo. Deliberately not the app's usual plain voice: this is the one place it's a bit
 // of a friend who's noticed something. `note` is the one you're looking at; `group` is every time you've said it.
 export function echoLine(note: Note, group: Note[]): string {
   const others = group.filter(n => n.id !== note.id);

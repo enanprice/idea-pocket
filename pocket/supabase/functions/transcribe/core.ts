@@ -15,7 +15,7 @@ export type Kind = "transcribe" | "ai" | "embed" | "push";
 
 export type Deps = {
   userId: string | null;                                   // from the sign-in token; null = not signed in
-  features: { openai: boolean; claude: boolean };          // which AI keys are set; without them Pocket runs free (see OFF)
+  features: { openai: boolean; claude: boolean };          // which AI keys are set; without them Twiceover runs free (see OFF)
   limits: Record<Kind, number>;                            // per person, per day (UTC)
   getNote(id: string): Promise<ServerNote | null>;         // only finds your own notes (row-level security)
   takeQuota(kind: Kind, limit: number): Promise<boolean>;  // counts one use; false = today's limit is used up
@@ -170,7 +170,7 @@ async function testPush(deps: Deps): Promise<Reply> {
   let sent = 0, gone = 0;
   for (const sub of subs) {
     try {
-      if ((await deps.sendPush(sub, { title: "Pocket reminders work", body: "This is what your daily nudge will look like.", tab: "review" })) === "gone") { gone++; await deps.dropSub(sub.endpoint) }
+      if ((await deps.sendPush(sub, { title: "Twiceover reminders work", body: "This is what your daily nudge will look like.", tab: "review" })) === "gone") { gone++; await deps.dropSub(sub.endpoint) }
       else sent++;
     } catch (e) { return { status: 502, body: { error: "Couldn't send: " + safeMessage(e) } } }
   }

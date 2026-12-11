@@ -23,10 +23,10 @@ type Events = { onLevel?: (v: number) => void; onTick?: (ms: number) => void; on
 export function micErrorMessage(e: unknown): string {
   const name = (e as { name?: string })?.name;
   if (name === "NotAllowedError" || name === "SecurityError")
-    return "Pocket isn't allowed to use the microphone. On iPhone: Settings › Apps › Safari › Microphone › Allow (or Ask), then open Pocket again.";
+    return "Twiceover isn't allowed to use the microphone. On iPhone: Settings › Apps › Safari › Microphone › Allow (or Ask), then open Twiceover again.";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "No microphone found on this device.";
   if (name === "NotReadableError") return "The microphone is busy. Is a call or another app using it?";
-  if (typeof MediaRecorder === "undefined") return "This browser can't record audio. On iPhone, open Pocket in Safari.";
+  if (typeof MediaRecorder === "undefined") return "This browser can't record audio. On iPhone, open Twiceover in Safari.";
   return "Couldn't start recording: " + ((e as Error)?.message || String(e));
 }
 

@@ -1,4 +1,6 @@
-# Pocket
+# Twiceover
+
+**Give every idea a twiceover.** (A play on "the once-over": you look at each idea twice before you decide.)
 
 Catch ideas by voice in two taps, then decide on each one: do, park or kill.
 Works with no signal. Built as a web app you add to your iPhone's Home Screen.
@@ -22,7 +24,7 @@ GitHub does it. Every push to `main` that changes `pocket/` rebuilds the app and
 
 A 3D web of your ideas: each topic is a star with its ideas around it, and lines join ideas that connect,
 inside a topic or across topics. Tap a line to see why two ideas connect and to ask about it; that chat is saved.
-When several connected ideas fit together, Pocket offers one bigger idea.
+When several connected ideas fit together, Twiceover offers one bigger idea.
 
 It's the Web tab in the app, drawn from your real ideas since step 6 (killed ones left out, newest 150, one dot per idea however many times you said it). The made-up version is at `web-demo.html` (linked from Settings). The code is in `src/web/`:
 `scene.ts` draws the 3D web, `CosmicWeb.tsx` is the screen around it, `demoData.ts` makes the fake ideas.
@@ -42,25 +44,25 @@ It's the Web tab in the app, drawn from your real ideas since step 6 (killed one
 
 ## Known iOS limitations
 
-- **Mic permission.** If you tap "Don't Allow", Pocket can't ask again. Fix it in Settings › Apps › Safari › Microphone.
-  Apps added to the Home Screen may ask for the mic again each time they're opened. That's iOS, not Pocket.
-- **Leaving the app stops the mic.** Switching apps or locking the phone cuts recording on iPhone, so Pocket saves
-  what it has the moment you leave. Pocket keeps the screen awake while recording where iOS allows it.
-- **Recordings cut off by a crash** are rescued the next time Pocket opens. Their length is an estimate (to the second).
+- **Mic permission.** If you tap "Don't Allow", Twiceover can't ask again. Fix it in Settings › Apps › Safari › Microphone.
+  Apps added to the Home Screen may ask for the mic again each time they're opened. That's iOS, not Twiceover.
+- **Leaving the app stops the mic.** Switching apps or locking the phone cuts recording on iPhone, so Twiceover saves
+  what it has the moment you leave. Twiceover keeps the screen awake while recording where iOS allows it.
+- **Recordings cut off by a crash** are rescued the next time Twiceover opens. Their length is an estimate (to the second).
 - **No background sync.** iOS doesn't let web apps upload while closed, so a recording made with no signal uploads
-  the next time Pocket is open with signal.
-- **Transcription only happens while Pocket is open with signal**, for the same reason. It usually takes a few seconds
-  after the upload. Notes recorded offline get written out next time you open Pocket with signal.
+  the next time Twiceover is open with signal.
+- **Transcription only happens while Twiceover is open with signal**, for the same reason. It usually takes a few seconds
+  after the upload. Notes recorded offline get written out next time you open Twiceover with signal.
 - **Notifications only work from the Home Screen app** (iOS 16.4 or newer), not from a Safari tab. If you turn off
-  notifications for Pocket in iPhone Settings, reminders stop until you allow them and turn reminders on again.
+  notifications for Twiceover in iPhone Settings, reminders stop until you allow them and turn reminders on again.
 - **Apple Reminders and Calendar from a web app are untested on a real iPhone so far.** The buttons in Settings are there to find out.
-- **Repeats only update while Pocket is open with signal** (fingerprints come from the server). Comparing them works offline.
-- **Supabase free plan** pauses a project after about a week with no use. Opening Pocket counts as use.
+- **Repeats only update while Twiceover is open with signal** (fingerprints come from the server). Comparing them works offline.
+- **Supabase free plan** pauses a project after about a week with no use. Opening Twiceover counts as use.
 - **Old notes live where you used the old app.** Safari and a Home Screen app each have their own storage on iPhone.
-  Pocket can only bring across old notes from the same place you open it. If they're in the other one, open Pocket
+  Twiceover can only bring across old notes from the same place you open it. If they're in the other one, open Twiceover
   there and use Settings › Old Idea Pocket › Check for old notes. The old app's own Export is the fallback.
-- **Storage.** Pocket asks iOS to keep its storage ("persistent storage"). Safari may still clear data from sites you
-  haven't opened in weeks unless Pocket is on your Home Screen, so add it there. Uploading (step 2) is the real backup.
+- **Storage.** Twiceover asks iOS to keep its storage ("persistent storage"). Safari may still clear data from sites you
+  haven't opened in weeks unless Twiceover is on your Home Screen, so add it there. Uploading (step 2) is the real backup.
 
 ## Setting up Supabase (cloud backup)
 
@@ -93,7 +95,7 @@ The provider spending limits are the backstop if anything goes wrong.
 
 ## Free mode (no AI keys yet)
 
-Pocket works without paying for anything:
+Twiceover works without paying for anything:
 - **Writing out, free:** while you record, the iPhone's own speech recognition (the keyboard's mic, basically) writes
   down what you say, live. The title is your first few words. It's less accurate than AI, and Settings › Writing out can
   switch it off if your iPhone doesn't like recording and listening at once. Notes it missed stay as audio.
@@ -112,7 +114,7 @@ the server makes its own notification keys on first use, and schema.sql schedule
 If the SQL Editor shows a warning that it couldn't switch on `pg_cron` / `pg_net`: Supabase › Database › Extensions,
 turn both on, then run schema.sql once more. To check it's scheduled: Integrations › Cron should list `pocket-reminders`.
 
-On the iPhone: add Pocket to the Home Screen (Settings in the app shows how), open it from there, sign in,
+On the iPhone: add Twiceover to the Home Screen (Settings in the app shows how), open it from there, sign in,
 Settings › Reminders › Turn on, then "Send a test notification".
 
 ## How reminders work (step 7)
@@ -125,7 +127,7 @@ Settings › Reminders › Turn on, then "Send a test notification".
   catches up within 3 hours, never the next morning. Tapping the notification opens Review.
 - The notification goes through Apple's push service **encrypted**; Apple can't read it. The server stores each phone's
   push "address", hour and time zone in `push_subs`; turning reminders off deletes it.
-- **Apple Reminders**: web apps can't add reminders, but they can run a Shortcut. Make the "Pocket to Reminders"
+- **Apple Reminders**: web apps can't add reminders, but they can run a Shortcut. Make the "Twiceover to Reminders"
   Shortcut once (steps in Settings), tick "It worked", and first steps get an "Add to Reminders" button.
 - **Calendar**: "Add to Calendar" on a first step makes an event for tomorrow at your reminder hour, with an alert.
   iPhone web apps handle calendar files inconsistently, so Settings › Reminders › Calendar has three ways to try. Keep the one that works.
@@ -200,7 +202,7 @@ Settings › Reminders › Turn on, then "Send a test notification".
 - `src/sync.ts`: the upload queue. A note is "uploaded" only once the server has its audio AND its details.
   Failures stay queued and retry after 30s, 1m, 2m… up to an hour; "Sync now" skips the wait. Audio stays on the phone.
   Notes on the server that the phone doesn't have come down (new phone, new address). Deleted notes are deleted on the server too.
-- `src/syncManager.ts`: when to sync. iPhones have no background sync for web apps, so Pocket syncs on open,
+- `src/syncManager.ts`: when to sync. iPhones have no background sync for web apps, so Twiceover syncs on open,
   when signal returns, when you come back to the app, after each recording, every 5 minutes, and on "Sync now".
 - `src/cloud.ts`: the Supabase connection and sign-in with an emailed code.
 - Tests: `src/sync.test.ts` (fake server).

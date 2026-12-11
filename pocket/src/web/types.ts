@@ -24,7 +24,7 @@ export type Link = {
   strength: number; // 1 to 3: how strongly they connect (brighter line)
 };
 
-// Several connected ideas that Pocket has joined into one bigger idea.
+// Several connected ideas that Twiceover has joined into one bigger idea.
 export type Constellation = { id: string; ideaIds: string[]; title: string; text: string; step: string };
 
 export type WebData = { topics: Topic[]; ideas: Idea[]; links: Link[]; constellations: Constellation[] };

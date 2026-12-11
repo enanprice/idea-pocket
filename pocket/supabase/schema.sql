@@ -1,4 +1,4 @@
--- Pocket: run this once in your Supabase project (SQL Editor › New query › paste › Run).
+-- Twiceover: run this once in your Supabase project (SQL Editor › New query › paste › Run).
 -- It creates the tables, the private audio folder, and the rules that let each person see only their own things.
 
 create table if not exists public.topics (
@@ -79,7 +79,7 @@ grant execute on function public.take_quota(uuid, text, int) to service_role;
 grant execute on function public.refund_quota(uuid, text) to service_role;
 
 -- Step 5: decisions (do / park / kill), the first step for a "do", and voice replies.
--- Until this has been run, Pocket keeps these on the phone and Settings says so; nothing breaks.
+-- Until this has been run, Twiceover keeps these on the phone and Settings says so; nothing breaks.
 alter table public.notes add column if not exists decision text check (decision in ('do', 'park', 'kill'));
 alter table public.notes add column if not exists decided_at timestamptz;
 alter table public.notes add column if not exists park_until timestamptz;

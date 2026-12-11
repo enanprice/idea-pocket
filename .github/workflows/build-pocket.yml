@@ -1,6 +1,6 @@
-# Builds Pocket on GitHub's servers and publishes it to the repo root (where GitHub Pages serves it).
+# Builds Twiceover on GitHub's servers and publishes it to the repo root (where GitHub Pages serves it).
 # Runs on every change to the app's source, or by hand from the Actions tab.
-name: Build Pocket
+name: Build Twiceover
 on:
   push:
     branches: [main]

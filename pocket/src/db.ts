@@ -1,11 +1,11 @@
-// Everything Pocket keeps on the phone, in the browser's built-in database (IndexedDB), via the Dexie library.
+// Everything Twiceover keeps on the phone, in the browser's built-in database (IndexedDB), via the Dexie library.
 //
 // Five tables:
 //  - notes:  one row per idea (when, how long, which topic, sync status). Small, so lists stay fast.
 //  - audio:  the recording itself, one per note, kept apart from notes so a list never loads every recording.
 //  - topics: the topics you make.
 //  - drafts: pieces of a recording that's still going, saved every second. If the app is killed mid-recording,
-//            these get stitched back into a note the next time Pocket opens.
+//            these get stitched back into a note the next time Twiceover opens.
 //  - deletions: notes you deleted that the server still has. Sync deletes them there too, then forgets them.
 import Dexie, { type EntityTable } from "dexie";
 import { wordsTitle } from "./speech";

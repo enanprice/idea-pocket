@@ -1,9 +1,9 @@
-// Step 7: shows Pocket's daily nudge, and opens Review when you tap it. Loaded by the app's main service worker.
+// Step 7: shows Twiceover's daily nudge, and opens Review when you tap it. Loaded by the app's main service worker.
 self.addEventListener("push", event => {
   let p = {};
   try { p = event.data ? event.data.json() : {} } catch { p = { body: event.data ? event.data.text() : "" } }
   const scope = self.registration.scope;
-  event.waitUntil(self.registration.showNotification(p.title || "Pocket", {
+  event.waitUntil(self.registration.showNotification(p.title || "Twiceover", {
     body: p.body || "", icon: scope + "icon-192.png", tag: "pocket-daily", data: { url: scope + "#" + (p.tab || "review") }
   }));
 });

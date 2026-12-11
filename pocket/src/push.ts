@@ -24,7 +24,7 @@ const friendly = (m: string) => (/push_subs|server_config|schema cache/i.test(m)
 export async function turnOn(hour: number) {
   if (!pushSupported()) throw new Error("This browser can't show notifications.");
   const perm = await Notification.requestPermission();
-  if (perm !== "granted") throw new Error(perm === "denied" ? "Notifications are blocked for Pocket. Allow them in the iPhone's Settings › Notifications › Pocket, then try again." : "Pocket wasn't allowed to send notifications.");
+  if (perm !== "granted") throw new Error(perm === "denied" ? "Notifications are blocked for Twiceover. Allow them in the iPhone's Settings › Notifications › Twiceover, then try again." : "Twiceover wasn't allowed to send notifications.");
   if (!supabase) throw new Error("Cloud backup isn't set up yet.");
   const { publicKey } = (await callFunction(supabase, { action: "pushkey" })) as { publicKey: string };
   const key = bytes(publicKey);
@@ -52,7 +52,7 @@ export async function setHour(hour: number) {
   if (error) throw new Error(friendly(error.message));
 }
 
-// Is this phone really signed up? (Permission can be taken away in iPhone Settings without Pocket knowing.)
+// Is this phone really signed up? (Permission can be taken away in iPhone Settings without Twiceover knowing.)
 export async function isOn(): Promise<boolean> {
   if (!pushSupported() || Notification.permission !== "granted") return false;
   return !!(await (await navigator.serviceWorker.ready).pushManager.getSubscription());

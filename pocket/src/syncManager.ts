@@ -1,5 +1,5 @@
 // Decides WHEN to sync, and keeps the latest sync status for the screens to show.
-// iPhones don't let web apps sync in the background, so Pocket syncs whenever it can while it's open:
+// iPhones don't let web apps sync in the background, so Twiceover syncs whenever it can while it's open:
 // on opening, when signal comes back, when you return to the app, after each recording, every few minutes, and on "Sync now".
 import { useSyncExternalStore } from "react";
 import { db } from "./db";

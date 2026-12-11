@@ -48,10 +48,10 @@ export default function RecordScreen() {
       setSaved(note);
       requestSync(); // upload it now if there's signal
       compareLocally(db).catch(() => {}); // free repeat-spotting, no signal needed
-      // Ask the phone not to clear Pocket's storage when space runs low. Safari may say no; it's still saved.
+      // Ask the phone not to clear Twiceover's storage when space runs low. Safari may say no; it's still saved.
       navigator.storage?.persist?.().catch(() => {});
     } catch (e) {
-      setError("Couldn't save that one: " + ((e as Error)?.message || e) + ". If the app is reopened, Pocket will try to rescue it.");
+      setError("Couldn't save that one: " + ((e as Error)?.message || e) + ". If the app is reopened, Twiceover will try to rescue it.");
     } finally { rec.current = null; live.current = null; finishing.current = false; setPhase("idle"); setLevel(0); setHeard("") }
   };
 

@@ -15,7 +15,7 @@ export const supabase: SupabaseClient | null = cloudConfigured
 const must = <T,>(r: { data: T; error: unknown }) => { if (r.error) throw r.error; return r.data };
 const NOTE_COLS = BASE_COLS.join(",");
 const STEP5_COLS = "decision,decided_at,park_until,next_step,done_at,reply_to";
-// "Column not found": the server's tables are from before step 5. Pocket carries on with the basics.
+// "Column not found": the server's tables are from before step 5. Twiceover carries on with the basics.
 const missingColumn = (e: unknown) => { const x = e as { code?: string; message?: string }; return x?.code === "PGRST204" || x?.code === "42703" || /column .* (does not exist|could not find)|could not find the .* column/i.test(x?.message || "") };
 let step5Cols: boolean | undefined; // learnt on first use
 
@@ -55,7 +55,7 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
   };
 }
 
-// Sign-in with a code sent by email. (Magic links open Safari, not the Home Screen app, so they don't work for Pocket.)
+// Sign-in with a code sent by email. (Magic links open Safari, not the Home Screen app, so they don't work for Twiceover.)
 export async function sendCode(email: string) {
   if (!supabase) throw new Error("Cloud backup isn't set up yet.");
   must(await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } }));

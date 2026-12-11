@@ -1,4 +1,4 @@
-// Tests for spotting repeats: grouping, the cut-offs, "not the same idea", and what Pocket says.
+// Tests for spotting repeats: grouping, the cut-offs, "not the same idea", and what Twiceover says.
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { PocketDB, type Link, type Note } from "./db";

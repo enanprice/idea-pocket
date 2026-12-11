@@ -37,7 +37,7 @@ export interface Remote {
 export class RemoteError extends Error {
   constructor(message: string, public status: number, public retryAt?: number, public permanent?: boolean, public code?: string) { super(message) }
 }
-// The server has no AI key yet ("free mode"). Pocket stops asking for 12 hours instead of retrying and showing errors.
+// The server has no AI key yet ("free mode"). Twiceover stops asking for 12 hours instead of retrying and showing errors.
 export const AI_OFF = "AI writing-out is off";
 export const AI_OFF_WAIT = 12 * 3600e3;
 const isOff = (e: RemoteError) => e.code === "off";
@@ -175,7 +175,7 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
     }
   }
 
-  // 6. Fingerprint written-out ideas (not replies) so Pocket can spot the ones you keep saying. Then compare, on the phone.
+  // 6. Fingerprint written-out ideas (not replies) so Twiceover can spot the ones you keep saying. Then compare, on the phone.
   // (Ideas with only a free word-fingerprint from the phone get the better AI one when it's available.)
   const aiPrinted = new Set((await d.vectors.filter(v => v.src !== "words").primaryKeys()) as string[]);
   const toPrint = (await d.notes.where("status").equals("transcribed").sortBy("createdAt"))

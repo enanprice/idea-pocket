@@ -1,7 +1,7 @@
 // Brings notes across from the old Idea Pocket (now at /old/). It only READS the old app's storage; nothing there changes.
 //
-// Both apps live at the same web address, so on the same phone (and in the same Home Screen app or Safari) Pocket can
-// see the old app's on-phone database, "idea-pocket". Each old note becomes a Pocket note with id "old-<its id>",
+// Both apps live at the same web address, so on the same phone (and in the same Home Screen app or Safari) Twiceover can
+// see the old app's on-phone database, "idea-pocket". Each old note becomes a Twiceover note with id "old-<its id>",
 // so running this twice never makes duplicates. What you said comes across as the transcript (no need to pay to
 // transcribe it again), and its old summary (idea, why, next step) is kept too.
 import { addTopic, db, type Note, type PocketDB } from "./db";

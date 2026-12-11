@@ -24,6 +24,6 @@ describe("calendar file", () => {
 
 describe("shortcut link", () => {
   it("runs the named Shortcut with the step as text", () => {
-    expect(shortcutUrl("Call Sam & co")).toBe("shortcuts://run-shortcut?name=Pocket%20to%20Reminders&input=text&text=Call%20Sam%20%26%20co");
+    expect(shortcutUrl("Call Sam & co")).toBe("shortcuts://run-shortcut?name=Twiceover%20to%20Reminders&input=text&text=Call%20Sam%20%26%20co");
   });
 });

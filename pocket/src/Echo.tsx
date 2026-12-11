@@ -1,5 +1,5 @@
 // Step 6 on screen: "echoes", ideas you've said more than once.
-// Looks and sounds different from the rest of Pocket on purpose: warm amber, a serif voice, a ring that ripples outward.
+// Looks and sounds different from the rest of Twiceover on purpose: warm amber, a serif voice, a ring that ripples outward.
 // Everywhere else the app is plain and practical; here it's a friend saying "you've mentioned this before".
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -33,7 +33,7 @@ export function EchoMark({ n }: { n: number }) {
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 const VERDICT = { do: "doing", park: "parked", kill: "killed" } as const;
 
-// The echo card. `timeline` adds every other time you said it, and a way to say Pocket got it wrong.
+// The echo card. `timeline` adds every other time you said it, and a way to say Twiceover got it wrong.
 export function Echo({ note, group, timeline, compact }: { note: Note; group: Note[]; timeline?: boolean; compact?: boolean }) {
   const others = group.filter(n => n.id !== note.id);
   return (

@@ -23,7 +23,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 export default function App() {
-  // A reminder tap opens Pocket at #review; otherwise come back to the tab you were on.
+  // A reminder tap opens Twiceover at #review; otherwise come back to the tab you were on.
   const [tab, setTab] = useState<Tab>(() => (TABS.some(t => "#" + t.id === location.hash) ? location.hash.slice(1) as Tab : null) || (localStorage.getItem("pocket-tab") as Tab) || "record");
   useEffect(() => {
     const go = (t: unknown) => { if (TABS.some(x => x.id === t)) setTab(t as Tab) };

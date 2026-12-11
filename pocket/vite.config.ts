@@ -1,4 +1,4 @@
-// Build settings. The PWA plugin writes the service worker that lets Pocket open with no signal.
+// Build settings. The PWA plugin writes the service worker that lets Twiceover open with no signal.
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
@@ -15,9 +15,9 @@ export default defineConfig({
       registerType: "autoUpdate", // new versions install themselves the next time you open the app
       includeAssets: ["icon-180.png"],
       manifest: {
-        name: "Pocket",
-        short_name: "Pocket",
-        description: "Catch ideas by voice, then decide: do, park or kill.",
+        name: "Twiceover",
+        short_name: "Twiceover",
+        description: "Give every idea a twiceover. Say it now, look again later, then decide: do, park or kill.",
         start_url: base,
         scope: base,
         display: "standalone",

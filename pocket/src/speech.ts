@@ -53,7 +53,7 @@ export class LiveWords {
         this.onText?.(this.text());
       };
       r.onerror = e => {
-        if (e.error === "not-allowed" || e.error === "service-not-allowed") { this.problem = "Speech recognition isn't allowed for Pocket."; this.running = false }
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") { this.problem = "Speech recognition isn't allowed for Twiceover."; this.running = false }
         else if (e.error !== "no-speech" && e.error !== "aborted") this.problem = e.error;
       };
       // iPhones end recognition after a pause or about a minute. Keep it going while you're still recording.

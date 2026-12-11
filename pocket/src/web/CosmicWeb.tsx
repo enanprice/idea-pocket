@@ -1,5 +1,5 @@
 // The Cosmic Web screen: the 3D web plus everything you tap on top of it
-// (topic chips, zoom buttons, the popups, the saved chats and the "Pocket connected the dots" notice).
+// (topic chips, zoom buttons, the popups, the saved chats and the "Twiceover connected the dots" notice).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CosmicScene } from "./scene";
 import type { ChatMessage, Constellation, Idea, Link, Selection, WebData } from "./types";
@@ -114,7 +114,7 @@ export default function CosmicWeb({ data, ask, notifyAfterMs = 7000 }: Props) {
   } else if (sel?.kind === "constellation") {
     const c = data.constellations.find(x => x.id === sel.id)!;
     sheet = (<>
-      <p className="cw-kicker cw-spark">✦ Pocket connected {c.ideaIds.length} ideas</p>
+      <p className="cw-kicker cw-spark">✦ Twiceover connected {c.ideaIds.length} ideas</p>
       <h2>{c.title}</h2>
       <p>{c.text}</p>
       <div className="cw-list">{c.ideaIds.map(id => <Pill key={id} i={idea.get(id)!} onClick={() => go({ kind: "idea", id })} />)}</div>
@@ -155,7 +155,7 @@ export default function CosmicWeb({ data, ask, notifyAfterMs = 7000 }: Props) {
       </div>}
 
       {notice && !sel && <button className="cw-notice" onClick={() => { go({ kind: "constellation", id: notice.id }); setNotice(null) }}>
-        <b>✦ Pocket connected the dots</b>
+        <b>✦ Twiceover connected the dots</b>
         <span>{notice.ideaIds.length} of your ideas from different topics fit together. Tap to see the bigger idea.</span>
       </button>}
 
@@ -163,7 +163,7 @@ export default function CosmicWeb({ data, ask, notifyAfterMs = 7000 }: Props) {
 
       {empty && <div className="cw-empty">
         <h2>Your web is empty</h2>
-        <p>Every idea you record becomes a star here, grouped by topic. When two ideas connect, Pocket draws a line between them.</p>
+        <p>Every idea you record becomes a star here, grouped by topic. When two ideas connect, Twiceover draws a line between them.</p>
       </div>}
 
       {sheet && <section className="cw-sheet" ref={sheetRef} aria-live="polite">
