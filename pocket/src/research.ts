@@ -30,4 +30,4 @@ export async function runResearch(id: string, withId?: string): Promise<Report> 
 }
 
 // Rough cost of one run, for the explanation on screen. Two AI calls plus up to 6 web searches and 4 page reads.
-export const COST_NOTE = "Each dig is two AI calls, up to 6 web searches and 4 page reads: roughly 20 to 50 cents on your Anthropic bill. You get 5 a day.";
+export const COST_NOTE = "About 20 to 50 cents each on your Anthropic bill. Five a day.";

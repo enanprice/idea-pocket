@@ -18,7 +18,7 @@ type Props = {
 };
 
 const VERDICT = { do: "Started", park: "Later", kill: "Dropped" } as const;
-const FLOAT_COLOR = "#9fb0a8";
+const FLOAT_COLOR = "#9a9482";
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const day = (t?: number) => (t ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }) : "");
 const len = (ms?: number) => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, "0")}` : "written");
@@ -31,7 +31,6 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
   const [view, setView] = useState<View>({ mode: "all" });
   const [digging, setDigging] = useState<DigTarget | null>(null);
   const [notice, setNotice] = useState<Constellation | null>(null);
-  const [hint, setHint] = useState(true);
   const [legend, setLegend] = useState(false);
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
@@ -48,7 +47,6 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
     if (!host.current) return;
     const s = new CosmicScene(host.current, data);
     s.onPick = x => setSel(x);
-    s.onMove = () => setHint(false);
     scene.current = s; setSel(null); setNotice(null); setView({ mode: "all" });
     if (top.current) s.setTop(top.current.offsetHeight);
     return () => { s.dispose(); scene.current = null };
@@ -65,7 +63,6 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
     const t = setTimeout(() => setNotice(data.constellations[0]), notifyAfterMs);
     return () => clearTimeout(t);
   }, [data, notifyAfterMs]);
-  useEffect(() => { const t = setTimeout(() => setHint(false), 9000); return () => clearTimeout(t) }, []);
 
   const sheetRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -75,8 +72,8 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
     return () => ro.disconnect();
   }, [sel]);
 
-  const go = (s: Selection | null) => { setSel(s); setHint(false); setNotice(null); scene.current?.select(s) };
-  const pickView = (v: View) => { setView(v); setSel(null); setHint(false); scene.current?.setView(v) };
+  const go = (s: Selection | null) => { setSel(s); setNotice(null); scene.current?.select(s) };
+  const pickView = (v: View) => { setView(v); setSel(null); scene.current?.setView(v) };
   const topicName = (id: string) => (id === FLOAT || id.startsWith(FLOAT) ? "Floating" : topic.get(id)?.name || "");
   const pathOf = (i: Idea) => { if (i.topicId === FLOAT) return "Floating, no topic"; const t = topic.get(i.topicId); const p = t?.parentId ? topic.get(t.parentId) : null; return p ? `${p.name} › ${t!.name}` : t?.name || "" };
   const colorOf = (i?: Idea) => (i ? (i.topicId === FLOAT ? FLOAT_COLOR : topic.get(i.topicId)?.color) : undefined) || "#fff";
@@ -101,16 +98,13 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
   };
 
   const Pill = ({ i, onClick, note }: { i: Idea; onClick: () => void; note?: string }) => (
-    <button className="cw-pill" onClick={onClick} style={{ ["--c" as string]: colorOf(i) }}>
+    <button className="cw-row" onClick={onClick} style={{ ["--c" as string]: colorOf(i) }}>
       <span className="cw-dot" />
-      <span className="cw-pill-text"><b>{i.title}</b><small>{note ?? pathOf(i)}</small></span>
+      <span className="cw-row-text"><b>{i.title}</b><small>{note ?? pathOf(i)}</small></span>
     </button>
   );
   const DigButton = ({ ids, label }: { ids: string[]; label: string }) => dig ? (
-    <button className="cw-dig" onClick={() => setDigging(dig(ids))}>
-      <span className="cw-dig-icon" aria-hidden="true" />
-      <span><b>{label}</b><small>Research on the web: who does this already, real numbers, where it could go</small></span>
-    </button>
+    <button className="cw-dig" onClick={() => setDigging(dig(ids))}>{label}</button>
   ) : null;
 
   let sheet: React.ReactNode = null;
@@ -126,23 +120,17 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
     sheet = (<>
       <p className="cw-kicker" style={{ color: t.color }}>{parent && <><button className="cw-linkish" onClick={() => go({ kind: "topic", id: parent.id })}>{parent.name}</button> › </>}{parent ? "Subtopic" : "Topic"}</p>
       <h2>{t.name}</h2>
-      <div className="cw-stats">
-        <span><b>{mine.length}</b>idea{mine.length === 1 ? "" : "s"}</span>
-        {!parent && <span><b>{subs.length}</b>subtopic{subs.length === 1 ? "" : "s"}</span>}
-        <span><b>{inside}</b>link{inside === 1 ? "" : "s"} inside</span>
-        <span><b>{out.length}</b>to other topics</span>
-      </div>
+      <p className="cw-facts">{[`${mine.length} idea${mine.length === 1 ? "" : "s"}`, !parent && subs.length ? `${subs.length} subtopic${subs.length === 1 ? "" : "s"}` : "", `${inside} link${inside === 1 ? "" : "s"} inside`, out.length ? `${out.length} to ${reach.join(", ")}` : ""].filter(Boolean).join(" · ")}</p>
       {mine.length > 0 && <div className="cw-verdicts" aria-label="Where these ideas stand">
         <div className="cw-vbar">{(["do", "park", "none"] as const).map(k => counts[k] ? <i key={k} className={k} style={{ flex: counts[k] }} /> : null)}</div>
-        <p><b className="do">{counts.do} started</b> · <b className="park">{counts.park} later</b> · {counts.none} waiting for a second look{repeats ? ` · ${repeats} said more than once` : ""}</p>
+        <p><span className="do">{counts.do} started</span> · <span className="park">{counts.park} later</span> · {counts.none} to look at{repeats ? ` · ${repeats} said again` : ""}</p>
       </div>}
-      {reach.length > 0 && <p className="cw-muted">Links out to {reach.join(", ")}.</p>}
-      {hub && deg(hub) > 1 && <p className="cw-muted">Most linked: <button className="cw-inline" onClick={() => go({ kind: "idea", id: hub.id })}>{hub.title}</button> ({deg(hub)} links)</p>}
-      {subs.length > 0 && <div className="cw-subchips">{subs.map(s => <button key={s.id} className="cw-subchip" style={{ ["--c" as string]: s.color }} onClick={() => go({ kind: "topic", id: s.id })}><span className="cw-dot" />{s.name}</button>)}</div>}
-      <p className="cw-sub">Newest first</p>
+      {subs.length > 0 && <p className="cw-subs">{subs.map((s, k) => <span key={s.id}>{k > 0 && ", "}<button className="cw-inline" onClick={() => go({ kind: "topic", id: s.id })}>{s.name}</button></span>)}</p>}
+      {hub && deg(hub) > 2 && <p className="cw-muted">Most linked: <button className="cw-inline" onClick={() => go({ kind: "idea", id: hub.id })}>{hub.title}</button></p>}
+      <p className="cw-sub">Ideas</p>
       <div className="cw-list">{mine.slice(0, 12).map(i => <Pill key={i.id} i={i} note={[day(i.createdAt), i.verdict ? VERDICT[i.verdict] : "", i.topicId !== t.id ? topicName(i.topicId) : ""].filter(Boolean).join(" · ")} onClick={() => go({ kind: "idea", id: i.id })} />)}</div>
       {mine.length > 12 && <p className="cw-muted">and {mine.length - 12} more</p>}
-      {view.mode !== "topic" && <button className="cw-secondary" onClick={() => pickView({ mode: "topic", id: parent ? parent.id : t.id })}>Show only {parent ? parent.name : t.name}</button>}
+      {view.mode !== "topic" && <button className="cw-text" onClick={() => pickView({ mode: "topic", id: parent ? parent.id : t.id })}>Show only {parent ? parent.name : t.name}</button>}
     </>);
   } else if (sel?.kind === "idea" && idea.get(sel.id)) {
     const i = idea.get(sel.id)!, ls = linksOf(i.id).sort((a, b) => (b.sim || 0) - (a.sim || 0)), t = topic.get(i.topicId), parent = t?.parentId ? topic.get(t.parentId) : undefined;
@@ -152,47 +140,45 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
       </p>
       <h2>{i.title}</h2>
       <p className="cw-facts">
-        {i.createdAt && <span>{day(i.createdAt)}</span>}
-        <span>{len(i.lengthMs)}</span>
-        {(i.said || 1) > 1 && <span className="amber">said {i.said} times</span>}
-        {i.verdict && <span className={"v " + i.verdict}>{VERDICT[i.verdict]}</span>}
+        {[day(i.createdAt), len(i.lengthMs)].filter(Boolean).join(" · ")}
+        {(i.said || 1) > 1 && <> · <span className="amber">said {i.said} times</span></>}
+        {i.verdict && <> · <span className={i.verdict}>{VERDICT[i.verdict]}</span></>}
       </p>
       {i.idea && <blockquote className="cw-said">{i.idea}</blockquote>}
       {i.why && <p className="cw-muted">{i.why}</p>}
-      {i.step && <p className="cw-step"><b>First step</b>{i.step}</p>}
+      {i.step && <p className="cw-step"><span>First step:</span> {i.step}</p>}
       {(i.addOns?.length || 0) > 0 && <>
-        <p className="cw-sub">Added later · {i.addOns!.length}</p>
-        <ol className="cw-addons">{i.addOns!.map((a, k) => <li key={k}><span aria-hidden="true">{a.kind === "text" ? "✎" : "◉"}</span><p>{a.text || "Voice note, not written out yet"}<small>{a.kind === "text" ? "Written" : "Said"} {day(a.at)}</small></p></li>)}</ol>
+        <p className="cw-sub">Added later</p>
+        <ol className="cw-addons">{i.addOns!.map((a, k) => <li key={k}><p>{a.text || "Voice note, not written out yet"} <small>{a.kind === "text" ? "written" : "said"} {day(a.at)}</small></p></li>)}</ol>
       </>}
-      <p className="cw-sub">{ls.length ? `Linked to ${ls.length}` : "Not linked to anything yet"}</p>
+      {ls.length > 0 && <p className="cw-sub">Linked to</p>}
       <div className="cw-list">{ls.map(l => { const o = other(l, i.id); return (
-        <button key={l.id} className="cw-pill" style={{ ["--c" as string]: l.cross ? "#f3f0ff" : colorOf(i) }} onClick={() => go({ kind: "link", id: l.id })}>
-          <span className="cw-line" />
-          <span className="cw-pill-text"><b>{o.title}</b><small>{l.shared?.length ? `both mention ${l.shared.join(", ")}` : "alike in meaning"}{l.cross ? ` · in ${topicName(root(o))}` : ""}</small></span>
+        <button key={l.id} className="cw-row" style={{ ["--c" as string]: colorOf(o) }} onClick={() => go({ kind: "link", id: l.id })}>
+          <span className={"cw-line" + (l.cross ? " cross" : "")} />
+          <span className="cw-row-text"><b>{o.title}</b><small>{l.shared?.length ? `both mention ${l.shared.join(", ")}` : "alike in meaning"}{l.cross ? ` · ${topicName(root(o))}` : ""}</small></span>
           {l.sim ? <span className="cw-pct">{Math.round(l.sim * 100)}%</span> : null}
         </button>) })}</div>
-      <DigButton ids={[i.id]} label="Dig deeper into this idea" />
-      {onOpen && <button className="cw-secondary" onClick={() => onOpen(i.id)}>Open in Library to add to it</button>}
+      <div className="cw-acts">
+        <DigButton ids={[i.id]} label="Dig deeper" />
+        {onOpen && <button className="cw-text" onClick={() => onOpen(i.id)}>Open in Library</button>}
+      </div>
     </>);
   } else if (sel?.kind === "link" && data.links.some(x => x.id === sel.id)) {
     const l = data.links.find(x => x.id === sel.id)!, a = idea.get(l.a)!, b = idea.get(l.b)!;
     sheet = (<>
-      <p className="cw-kicker">{l.cross ? <>Across topics · {topicName(root(a))} ↔ {topicName(root(b))}</> : <>Inside {topicName(root(a))}</>}</p>
+      <p className="cw-kicker">{l.cross ? <>{topicName(root(a))} and {topicName(root(b))}</> : <>Inside {topicName(root(a))}</>}</p>
       <div className="cw-pair"><Pill i={a} onClick={() => go({ kind: "idea", id: a.id })} /><span className="cw-joint" aria-hidden="true" /><Pill i={b} onClick={() => go({ kind: "idea", id: b.id })} /></div>
-      <p className="cw-sub">Why they're linked</p>
-      <p>{l.reason}</p>
-      {l.sim ? <div className="cw-meter"><div><i style={{ width: `${Math.round(l.sim * 100)}%` }} /></div><p><b>{Math.round(l.sim * 100)}% alike</b> in meaning. Twiceover compares what you actually said, not just matching words.</p></div> : null}
-      {l.shared && l.shared.length > 0 && <div className="cw-words">{l.shared.map(w => <span key={w}>{w}</span>)}</div>}
-      <DigButton ids={[a.id, b.id]} label="Dig deeper into both together" />
+      <p className="cw-reason">{l.reason}</p>
+      <p className="cw-muted">{[l.sim ? `${Math.round(l.sim * 100)}% alike in meaning` : "", l.shared?.length ? `both mention ${l.shared.join(", ")}` : ""].filter(Boolean).join(" · ")}</p>
+      <div className="cw-acts"><DigButton ids={[a.id, b.id]} label="Dig deeper into both" /></div>
     </>);
   } else if (sel?.kind === "constellation" && data.constellations.some(x => x.id === sel.id)) {
     const c = data.constellations.find(x => x.id === sel.id)!;
     sheet = (<>
-      <p className="cw-kicker cw-spark">Cluster · {c.ideaIds.length} ideas</p>
+      <p className="cw-kicker cw-spark">Cluster of {c.ideaIds.length}</p>
       <h2>{c.title}</h2>
       <p>{c.text}</p>
       <div className="cw-list">{c.ideaIds.map(id => idea.get(id) && <Pill key={id} i={idea.get(id)!} onClick={() => go({ kind: "idea", id })} />)}</div>
-      <p className="cw-muted">Several small ideas that keep landing together can be one bigger idea. Tap one to dig into it.</p>
     </>);
   }
 
@@ -207,8 +193,8 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
 
       {!empty && <header className="cw-top" ref={top}>
         <div className="cw-search" role="search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M16 16l4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-          <input type="search" placeholder={`Find an idea (${data.ideas.length})`} value={q} onChange={e => setQ(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setTimeout(() => setSearching(false), 150)}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M15.5 15.5l4.5 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
+          <input type="search" placeholder="Find an idea" value={q} onChange={e => setQ(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setTimeout(() => setSearching(false), 150)}
             onKeyDown={e => { if (e.key === "Enter" && results[0]) jump(results[0]) }} aria-label="Find an idea" enterKeyHint="search" />
           {q && <button className="cw-clear" aria-label="Clear" onClick={() => setQ("")}>×</button>}
         </div>
@@ -218,49 +204,44 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
           )) : <li className="cw-noresult">No idea matches “{q.trim()}”</li>}
         </ul>}
         <div className="cw-views" role="tablist" aria-label="What to show">
-          <button role="tab" aria-selected={view.mode === "all"} onClick={() => pickView({ mode: "all" })}>Everything</button>
+          <button role="tab" aria-selected={view.mode === "all"} onClick={() => pickView({ mode: "all" })}>All</button>
           <button role="tab" aria-selected={view.mode === "topic"} disabled={!mains.length} onClick={() => { const id = view.mode === "topic" ? view.id : topicView(); if (id) pickView({ mode: "topic", id }) }}>One topic</button>
-          <button role="tab" aria-selected={view.mode === "cross"} onClick={() => pickView({ mode: "cross" })}>Across topics</button>
+          <button role="tab" aria-selected={view.mode === "cross"} onClick={() => pickView({ mode: "cross" })}>Across</button>
         </div>
         {view.mode === "topic" && <div className="cw-chips" aria-label="Topics">
           {mains.map(t => (
-            <button key={t.id} className="cw-chip" aria-pressed={view.id === t.id} style={{ ["--c" as string]: t.color }} onClick={() => pickView({ mode: "topic", id: t.id })}>
-              <span className="cw-dot" />{t.name}<small>{data.ideas.filter(i => family(t.id).has(i.topicId)).length}</small>
-            </button>))}
+            <button key={t.id} className="cw-chip" aria-pressed={view.id === t.id} style={{ ["--c" as string]: t.color }} onClick={() => pickView({ mode: "topic", id: t.id })}>{t.name}</button>))}
         </div>}
-        {view.mode === "cross" && <p className="cw-viewnote">{crossCount ? `${crossCount} link${crossCount === 1 ? "" : "s"} between different topics: where your interests meet.` : "No links between different topics yet."}</p>}
+        {view.mode === "cross" && <p className="cw-viewnote">{crossCount ? `${crossCount} link${crossCount === 1 ? "" : "s"} between topics` : "No links between topics yet"}</p>}
       </header>}
 
       {!empty && <div className="cw-tools">
         <button aria-label="Zoom in" onClick={() => scene.current?.zoom(0.6)}>+</button>
         <button aria-label="Zoom out" onClick={() => scene.current?.zoom(1.6)}>−</button>
         <button aria-label="See the whole view" onClick={() => { setSel(null); scene.current?.overview() }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"><circle cx="12" cy="12" r="7" /><path d="M12 2v5M12 17v5M2 12h5M17 12h5" /></svg>
         </button>
         <button aria-label="What things mean" aria-pressed={legend} onClick={() => setLegend(v => !v)}>?</button>
       </div>}
 
       {legend && <div className="cw-legend" onClick={() => setLegend(false)}>
-        <p><span className="big" /> A topic</p>
-        <p><span className="mid" /> A subtopic, circling its topic</p>
-        <p><span className="small" /> An idea. Bigger means more links</p>
-        <p><span className="moons"><i /><i /></span> Moons: things you added later</p>
-        <p><span className="halo" /> Amber ring: you've said it more than once</p>
-        <p><span className="float" /> Grey, at the edge: no topic, floating</p>
-        <p><span className="ln col" /> Alike in meaning, same topic</p>
-        <p><span className="ln white" /> Alike in meaning, across topics</p>
+        <p><span className="big" /> Topic</p>
+        <p><span className="mid" /> Subtopic</p>
+        <p><span className="small" /> Idea (bigger: more links)</p>
+        <p><span className="moons"><i /><i /></span> Things added later</p>
+        <p><span className="halo" /> Said more than once</p>
+        <p><span className="float" /> No topic</p>
+        <p><span className="ln col" /> Alike, same topic</p>
+        <p><span className="ln mix" /> Alike, across topics</p>
       </div>}
 
       {notice && !sel && <button className="cw-notice" onClick={() => go({ kind: "constellation", id: notice.id })}>
-        <b>Cluster spotted</b>
-        <span>{notice.ideaIds.length} of your ideas keep landing close together. Tap to see which.</span>
+        <b>A cluster has formed</b> <span>{notice.ideaIds.length} ideas</span>
       </button>}
-
-      {hint && !empty && !sel && <p className="cw-hint">Drag to spin · pinch to zoom · tap anything</p>}
 
       {empty && <div className="cw-empty">
         <h2>Your web is empty</h2>
-        <p>Every idea you record becomes a planet here, circling its topic. When two ideas mean similar things, a line joins them.</p>
+        <p>Each idea you record appears here as a star.</p>
       </div>}
 
       {sheet && <section className="cw-sheet" ref={sheetRef} aria-live="polite">

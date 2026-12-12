@@ -35,7 +35,7 @@ export default function SettingsScreen() {
       <div className="card">
         <h2>Backup</h2>
         {!sync.configured ? (
-          <p className="muted">Cloud backup isn't switched on yet, so your {total} idea{total === 1 ? "" : "s"} are only on this phone. Everything else works.</p>
+          <p className="muted">Not switched on yet. Your {total} idea{total === 1 ? " is" : "s are"} only on this phone.</p>
         ) : !sync.signedIn ? (
           <SignIn />
         ) : (<>
@@ -71,21 +71,24 @@ export default function SettingsScreen() {
 
       <div className="card">
         <h2>Privacy</h2>
+        <p className="muted">Only your account can read your ideas. AI keys never go in the app, and the server doesn't log what you said.</p>
+        <details className="more">
+        <summary>In full</summary>
         <p className="muted">Your recordings and notes are stored on this phone and, once you sign in, on Twiceover's server (run on Supabase). Only your account can read them. AI keys never go in the app.</p>
         <p className="muted">Writing out on the phone uses the phone's own speech recognition. On iPhone that's Apple's dictation, which may send the sound to Apple to turn it into words. You can switch it off under Writing out.</p>
         <p className="muted">When AI writing-out is switched on, Twiceover's server sends the recording to OpenAI and the written-out words to Anthropic (Claude) for a title. Neither uses data sent through its API to train its models by default; each may keep it for a limited time for safety checks. Twiceover's server doesn't log what you said. There's a daily cap (30 transcriptions, 50 AI calls) so nothing can run up a bill.</p>
         <p className="muted">Repeats are spotted on this phone. When AI is switched on, the server also sends each idea's title and words to OpenAI once, to spot repeats in different words, and gets back a list of numbers describing its meaning (a fingerprint). The fingerprints are kept only on this phone; the comparing happens here too.</p>
         <p className="muted">“Dig deeper” only runs when you tap it. Twiceover's server sends that idea's words (and anything you added to it) to Anthropic, whose model searches the web and reads the pages it finds; the report is saved on this phone. Up to 5 a day.</p>
         <p className="muted">With reminders on, Twiceover's server looks at your ideas' titles and verdicts once a day to write the nudge. The notification passes through Apple's (or Google's) push service encrypted, so they can't read it.</p>
+        </details>
       </div>
 
       <OldAppCard />
 
       <div className="card">
         <h2>More</h2>
-        <p className="muted small">Twiceover: give every idea a second look before you decide.</p>
-        <a className="demo-link" href={import.meta.env.BASE_URL + "web-demo.html"}>See the Cosmic Web demo with made-up ideas</a>
-        <a className="demo-link" href={import.meta.env.BASE_URL + "old/"}>Open the old Idea Pocket (your earlier notes)</a>
+        <a className="demo-link" href={import.meta.env.BASE_URL + "web-demo.html"}>Cosmic Web demo</a>
+        <a className="demo-link" href={import.meta.env.BASE_URL + "old/"}>The old Idea Pocket</a>
       </div>
     </section>
   );
@@ -134,7 +137,7 @@ function StorageCard() {
       <h2>On this phone</h2>
       <p className="muted">
         {info.used !== undefined && <>Using {(info.used / 1e6).toFixed(1)} MB. </>}
-        {info.persisted ? "The phone has agreed to keep Twiceover's storage." : "The phone hasn't promised to keep Twiceover's storage. Adding Twiceover to your Home Screen and signing in to backup are the real protection."}
+        {info.persisted ? "The phone has agreed to keep it." : "The phone hasn't promised to keep it. The Home Screen app and backup protect it."}
       </p>
       {info.persisted === false && <button className="btn" onClick={ask}>Ask the phone to keep it</button>}
     </div>
@@ -161,7 +164,7 @@ function OldAppCard() {
       <h2>Old Idea Pocket</h2>
       <p className="muted">
         {!last ? "Twiceover checks for notes from the old app the first time it opens." : !last.found ? "No old notes were found on this phone." : `Brought in ${last.added} note${last.added === 1 ? "" : "s"} with their recordings and words. The old app keeps its own copy.`}
-        {" "}If you used the old app in Safari but use Twiceover from the Home Screen (or the other way round), open Twiceover there and press the button: each has its own storage.
+        {" "}Safari and the Home Screen app keep separate storage, so check in each.
       </p>
       {msg && <p className="status-line">{msg}</p>}
       <button className="btn" onClick={run} disabled={busy}>{busy ? "Checking…" : "Check for old notes"}</button>
@@ -177,11 +180,11 @@ function EchoCard() {
   return (
     <div className="card">
       <h2>Repeats</h2>
-      <p className="muted">Twiceover points out ideas you've said more than once, even in different words. If it's matching things that aren't really the same, make it stricter; if it misses obvious repeats, looser. (You can also tap "Not the same idea" on any match.)</p>
+      <p className="muted">How alike two ideas must be to count as the same one said again.</p>
       <div className="seg" role="radiogroup" aria-label="How alike counts as the same idea">
         {(["strict", "normal", "loose"] as const).map(x => <button key={x} role="radio" aria-checked={v === x} className={"chip" + (v === x ? " on" : "")} onClick={() => change(x)}>{x[0].toUpperCase() + x.slice(1)}</button>)}
       </div>
-      <p className="muted small">{fingerprinted} idea{fingerprinted === 1 ? "" : "s"} checked so far. New ones are checked when they're backed up and written out.</p>
+      <p className="muted small">{fingerprinted} checked so far.</p>
     </div>
   );
 }
@@ -203,7 +206,7 @@ function ColoursCard() {
   return (
     <div className="card">
       <h2>Topic colours</h2>
-      <p className="muted">Colour each topic by what it's about, so money ideas look like money and music ideas look like music, in the Library and the web. With AI switched on the AI picks; without it, Twiceover guesses from the topic's name. Colours you picked yourself are never changed.</p>
+      <p className="muted">Colour each topic by what it's about. Colours you chose yourself stay.</p>
       <label className="check">
         <input type="checkbox" checked={on} onChange={e => { setAiColours(e.target.checked); setOn(e.target.checked); if (e.target.checked) run(false) }} />
         Colour topics by meaning
@@ -221,14 +224,14 @@ function WordsCard() {
   return (
     <div className="card">
       <h2>Writing out</h2>
-      <p className="muted">{can ? "While you record, your iPhone writes down what you say, for free (the same thing as the keyboard's mic button). It's less accurate than AI, and the first time iPhone will ask to allow Speech Recognition." : "This browser can't write down speech. Recordings are kept as audio."}</p>
+      <p className="muted">{can ? "Your iPhone writes down what you say as you record. Free, but less accurate than AI." : "This browser can't write down speech. Recordings are kept as audio."}</p>
       {can && (
         <label className="check">
           <input type="checkbox" checked={on} onChange={e => { setPhoneWords(e.target.checked); setOn(e.target.checked) }} />
           Write down my words while I record
         </label>
       )}
-      <p className="muted small">If recordings ever come out silent or cut short with this on, switch it off and tell me: some iPhones don't like doing both at once.</p>
+      <p className="muted small">If recordings come out silent or cut short, switch this off.</p>
     </div>
   );
 }

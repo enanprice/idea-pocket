@@ -6,7 +6,8 @@
 //  - an idea's tiny moons are the things you added to it later (a voice note or a written note each);
 //  - an amber halo means you've said that idea more than once;
 //  - ideas with no topic float on their own, out past the topics, gently drifting;
-//  - lines between ideas mean they're alike in meaning. Inside one topic they take its colour; between topics they're white.
+//  - straight lines between ideas mean they're alike in meaning. Inside one topic they take its colour; between two topics
+//    they fade from one topic's colour to the other's.
 //
 // How it stays readable:
 //  - idea names only appear when you're close enough, or when their topic is in focus;
@@ -21,7 +22,7 @@ import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRe
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { FLOAT, rootOf, type Selection, type View, type WebData } from "./types";
+import { FLOAT, type Selection, type View, type WebData } from "./types";
 
 type Kind = "topic" | "sub" | "idea";
 type NodeRec = {
@@ -30,8 +31,8 @@ type NodeRec = {
   label: CSS2DObject; moons: THREE.Sprite[]; op: number; target: number; lv: number; lw: number; phase: number;
 };
 type LinkRec = {
-  id: string; a: string; b: string; cross: boolean; curve: THREE.QuadraticBezierCurve3; pts: THREE.Vector3[];
-  line: Line2; mat: LineMaterial; pulse: THREE.Sprite; t: number; speed: number; op: number; target: number; base: number;
+  id: string; a: string; b: string; cross: boolean; pts: THREE.Vector3[];
+  line: Line2; mat: LineMaterial; op: number; target: number; base: number;
 };
 type Fader = { mat: THREE.Material & { opacity: number }; op: number; target: number; base: number; a: string; b?: string };
 
@@ -54,6 +55,13 @@ function ringTexture(): THREE.Texture {
   const g = c.getContext("2d")!;
   g.strokeStyle = "rgba(255,255,255,.95)"; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.stroke();
   g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 2; g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function dotTexture(): THREE.Texture {
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const g = c.getContext("2d")!, grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, "rgba(255,255,255,1)"); grad.addColorStop(0.45, "rgba(255,255,255,.8)"); grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad; g.fillRect(0, 0, 32, 32);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -85,6 +93,7 @@ export class CosmicScene {
   private down: { x: number; y: number; t: number } | null = null;
   private tex = glowTexture();
   private ring = ringTexture();
+  private dot = dotTexture(); // background stars are round, not little squares
   onPick: (s: Selection | null) => void = () => {};
   onMove: () => void = () => {};
 
@@ -172,16 +181,12 @@ export class CosmicScene {
     }
 
     this.extent = Math.max(30, ...[...this.nodes.values()].map(n => n.pos.length() + n.radius + 6));
-    const rootOfIdea = (id: string) => { const t = this.nodes.get(id)?.topicId; return !t || t === FLOAT ? "f:" + id : rootOf(topics, t) };
     for (const l of links) {
       const A = this.nodes.get(l.a), B = this.nodes.get(l.b); if (!A || !B) continue;
-      const pa = A.pos, pb = B.pos, mid = pa.clone().add(pb).multiplyScalar(0.5), len = pa.distanceTo(pb);
-      let ctrl: THREE.Vector3;
-      if (l.cross || A.floating) ctrl = mid.clone().multiplyScalar(0.75).add(new THREE.Vector3(0, 6 + len * 0.1, 0));
-      else { const tc = this.nodes.get(rootOfIdea(l.a))?.pos || mid; ctrl = mid.clone().add(mid.clone().sub(tc).normalize().multiplyScalar(5 + len * 0.3)) }
-      const curve = new THREE.QuadraticBezierCurve3(pa.clone(), ctrl, pb.clone()), pts = curve.getPoints(40);
+      // a straight line from one idea to the other (split into short pieces so the colour can fade along it)
+      const pa = A.pos, pb = B.pos, pts = Array.from({ length: 21 }, (_, i) => pa.clone().lerp(pb, i / 20));
       // a line between two topics fades from one topic's colour to the other's, so you can see which two it joins
-      const ca = A.mesh.material.color.clone().lerp(WHITE, 0.2), cb = B.mesh.material.color.clone().lerp(WHITE, 0.2), color = ca.clone().lerp(cb, 0.5);
+      const ca = A.mesh.material.color.clone().lerp(WHITE, 0.2), cb = B.mesh.material.color.clone().lerp(WHITE, 0.2);
       const geo = new LineGeometry(); geo.setPositions(pts.flatMap(v => [v.x, v.y, v.z]));
       geo.setColors(pts.flatMap((_, i) => { const c = ca.clone().lerp(cb, i / (pts.length - 1)); return [c.r, c.g, c.b] }));
       const base = l.cross ? 0.42 : 0.55;
@@ -189,9 +194,7 @@ export class CosmicScene {
       const mat = new LineMaterial({ vertexColors: true, linewidth: (l.cross ? 1 : 1.2) + l.strength * 0.4, depthWrite: false, worldUnits: false });
       mat.color.setScalar(base);
       const line = new Line2(geo, mat); line.computeLineDistances(); this.scene.add(line);
-      const pulse = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, color, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
-      pulse.scale.setScalar(2.2); this.scene.add(pulse);
-      this.links.push({ id: l.id, a: l.a, b: l.b, cross: l.cross, curve, pts, line, mat, pulse, t: Math.random(), speed: 0.08 + Math.random() * 0.12, op: base, target: base, base });
+      this.links.push({ id: l.id, a: l.a, b: l.b, cross: l.cross, pts, line, mat, op: base, target: base, base });
     }
   }
 
@@ -242,7 +245,7 @@ export class CosmicScene {
         pos.set([v.x, v.y, v.z], i * 3); const c = tint[i % tint.length]; col.set([c.r, c.g, c.b], i * 3);
       }
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size, sizeAttenuation: true, vertexColors: true, transparent: true, opacity, depthWrite: false })));
+      this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size, sizeAttenuation: true, vertexColors: true, transparent: true, opacity, depthWrite: false, map: this.dot, alphaTest: 0.02 })));
     };
     add(2600, 500, 1400, 2.4, 0.8);  // distant stars
     add(700, 20, 190, 0.35, 0.35);   // dust between the topics, so zooming in feels like moving through space
@@ -448,9 +451,6 @@ export class CosmicScene {
     }
     for (const l of this.links) {
       l.op += (l.target - l.op) * k; l.mat.color.setScalar(l.op); l.line.visible = l.op > 0.01;
-      l.t = (l.t + dt * l.speed * (l.target === 1 ? 2 : 1)) % 1;
-      l.pulse.position.copy(l.curve.getPoint(l.t));
-      (l.pulse.material as THREE.SpriteMaterial).opacity = Math.min(1, l.op * 1.2) * Math.sin(l.t * Math.PI);
     }
     for (const b of this.branches) { b.op += (b.target - b.op) * k; b.mat.opacity = b.op }
     for (const c of this.clouds) { c.op += (c.target - c.op) * k; c.mat.opacity = c.op }
@@ -472,7 +472,7 @@ export class CosmicScene {
       const m = o as THREE.Mesh; m.geometry?.dispose?.();
       const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach(x => x.dispose());
     });
-    this.tex.dispose(); this.ring.dispose(); this.renderer.dispose();
+    this.tex.dispose(); this.ring.dispose(); this.dot.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.labels.domElement.remove();
   }
 }

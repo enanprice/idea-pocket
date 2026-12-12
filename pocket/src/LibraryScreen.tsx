@@ -77,7 +77,7 @@ export default function LibraryScreen() {
     <section className="lib">
       <div className="lib-top">
         <h1>Library <span className="lib-n">{notes.length} idea{notes.length === 1 ? "" : "s"}</span></h1>
-        <input className="field lib-q" type="search" enterKeyHint="search" placeholder="Search everything you've said or written" aria-label="Search your ideas" value={q} onChange={e => setQ(e.target.value)} />
+        <input className="field lib-q" type="search" enterKeyHint="search" placeholder="Search" aria-label="Search your ideas" value={q} onChange={e => setQ(e.target.value)} />
         {!searching && notes.length > 0 && (
           <div className="seg" role="tablist" aria-label="Show">
             <button role="tab" aria-selected={view === "topics"} onClick={() => setView("topics")}>By topic</button>
@@ -89,9 +89,9 @@ export default function LibraryScreen() {
       <ImportedNote />
 
       {notes.length === 0 ? (
-        <div className="lib-empty"><b>No ideas yet</b><p>Record one and it lands here, searchable even with no signal.</p></div>
+        <div className="lib-empty"><b>No ideas yet</b></div>
       ) : searching ? (
-        hits.length === 0 ? <div className="lib-empty"><b>Nothing matches “{q.trim()}”</b><p>Try fewer words, or the start of a word.</p></div> : <>
+        hits.length === 0 ? <div className="lib-empty"><b>Nothing matches “{q.trim()}”</b></div> : <>
           <p className="lib-count">{hits.length} match{hits.length === 1 ? "" : "es"}</p>
           <ul className="lib-list">{hits.slice(0, limit).map(h => <IdeaRow key={h.note.id} n={h.note} ctx={ctx} snippet={h.snippet} showPath />)}</ul>
           {hits.length > limit && <button className="btn lib-more" onClick={() => setLimit(l => l + PAGE)}>Show more ({hits.length - limit} left)</button>}
@@ -160,7 +160,7 @@ function TopicTree({ notes, ctx, onEdit }: { notes: Note[]; ctx: Ctx; onEdit: (t
                   {!(by.get(s.id) || []).length && <li className="tree-none">Nothing here yet.</li>}</ul>}
               </section>
             ))}
-            {total(t) === 0 && <p className="tree-none">Nothing here yet. Pick this topic after your next recording.</p>}
+            {total(t) === 0 && <p className="tree-none">Empty</p>}
           </div>}
         </section>
       ))}
@@ -251,8 +251,7 @@ function TopicSheet({ topic, topics, onClose }: { topic: Topic; topics: Topic[];
           ))}</div>
           <small className="muted">{live.colorBy === "ai" ? "Picked by the AI from what this topic is about." : live.colorBy === "guess" ? "Guessed from the topic's name." : live.colorBy === "you" ? "Picked by you." : "The next free colour. Turn on “Colour topics by meaning” in Settings to have them chosen for you."}</small>
         </div>}
-        {live.parentId && <p className="muted small">Subtopics use a lighter shade of their main topic's colour.</p>}
-        <button className="btn danger" onClick={remove}>Delete this topic</button>
+                <button className="btn danger" onClick={remove}>Delete this topic</button>
       </div>
     </div>
   );
@@ -315,7 +314,7 @@ function NoteSheet({ note, topics, onClose, group }: { note: Note; topics: Topic
           <details className="said" open>
             <summary>What you said</summary>
             <p>{note.transcript || "Nothing heard."}</p>
-            {note.wordsBy === "phone" && <p className="muted small">Written down by your iPhone while you spoke (free), so expect the odd wrong word.</p>}
+            {note.wordsBy === "phone" && <p className="muted small">Written down by your iPhone, so expect the odd wrong word.</p>}
           </details>
         )}
 
@@ -336,15 +335,14 @@ function NoteSheet({ note, topics, onClose, group }: { note: Note; topics: Topic
         </div>
 
         <button className="dig-open" onClick={() => setDigging(true)}>
-          <span className="dig-open-icon" aria-hidden="true" />
-          <span><b>Dig deeper</b><small>Research on the web: who does this already, real numbers, where it could go.</small></span>
+          <span>Dig deeper</span>
         </button>
 
         <div className="sheet-decide">
-          <p className="sheet-label">{note.decision ? <>Second look: <b className={"tag " + note.decision}>{DECISION_LABEL[note.decision]}</b>{note.decision === "park" && note.parkUntil ? ` · back ${new Date(note.parkUntil).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}{note.doneAt ? " · first step done ✓" : ""}</> : isResting(note) ? "Resting: back in Look again a day after you said it (you can decide now if you like)" : "Not given its second look yet"}</p>
+          <p className="sheet-label">{note.decision ? <>Second look: <b className={"tag " + note.decision}>{DECISION_LABEL[note.decision]}</b>{note.decision === "park" && note.parkUntil ? ` · back ${new Date(note.parkUntil).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}{note.doneAt ? " · first step done ✓" : ""}</> : isResting(note) ? "Resting until tomorrow. You can decide now." : "Not looked at again yet"}</p>
           <DecideButtons note={note} />
           {note.decision === "do" && <><NextStep note={note} /><StepOut note={note} /></>}
-          {note.decision && <button className="linkish" onClick={async () => { await editNote(db, note.id, { decision: undefined, decidedAt: undefined, parkUntil: undefined, doneAt: undefined }); requestSync() }}>Undo the verdict (back to Look again)</button>}
+          {note.decision && <button className="linkish" onClick={async () => { await editNote(db, note.id, { decision: undefined, decidedAt: undefined, parkUntil: undefined, doneAt: undefined }); requestSync() }}>Undo verdict</button>}
         </div>
 
         <button className="btn danger" onClick={remove}>Delete this idea</button>

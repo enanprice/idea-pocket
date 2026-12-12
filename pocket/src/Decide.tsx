@@ -43,9 +43,9 @@ export function DecideButtons({ note, onDecided, also = [] }: { note: Note; onDe
   return (
     <div className="decide">
       <div className="decide-row">
-        <button className={"dbtn do" + (note.decision === "do" ? " on" : "")} onClick={() => go("do")}><b>Start it</b><small>pick a first step</small></button>
-        <button className={"dbtn park" + (note.decision === "park" ? " on" : "")} onClick={() => setParking(true)}><b>Later</b><small>it comes back</small></button>
-        <button className={"dbtn kill" + (note.decision === "kill" ? " on" : "")} onClick={() => go("kill")}><b>Drop it</b><small>kept, hidden</small></button>
+        <button className={"dbtn do" + (note.decision === "do" ? " on" : "")} onClick={() => go("do")}>Start it</button>
+        <button className={"dbtn park" + (note.decision === "park" ? " on" : "")} onClick={() => setParking(true)}>Later</button>
+        <button className={"dbtn kill" + (note.decision === "kill" ? " on" : "")} onClick={() => go("kill")}>Drop it</button>
       </div>
       {box}
     </div>

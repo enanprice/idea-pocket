@@ -73,7 +73,7 @@ export default function App() {
       <nav className="tabs" aria-label="Screens">
         {TABS.map(t => (
           <button key={t.id} className="tab" aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
             {t.label}
             {t.id === "review" && due > 0 && <span className="badge" aria-label={`${due} waiting`}>{due > 99 ? "99+" : due}</span>}
           </button>

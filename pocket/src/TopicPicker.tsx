@@ -39,11 +39,11 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
   return createPortal(
     <div className="picker" role="dialog" aria-modal="true" aria-labelledby="picker-h">
       <div className="picker-in">
-        {!moving && <p className="picker-saved"><span className="tick" aria-hidden="true">✓</span> Saved on this phone</p>}
-        <h2 id="picker-h" className="picker-h">{moving ? "Move this idea to…" : "Where does this idea go?"}</h2>
+        {!moving && <p className="picker-saved">Saved</p>}
+        <h2 id="picker-h" className="picker-h">{moving ? "Move to…" : "Where does it go?"}</h2>
         {said && <p className="picker-said">“{said.length > 140 ? said.slice(0, 140) + "…" : said}”</p>}
 
-        <input className="field picker-q" type="search" enterKeyHint="done" placeholder={topics.length ? "Find a topic, or type a new one" : "Name a topic, e.g. Music"} value={q} onChange={e => setQ(e.target.value)}
+        <input className="field picker-q" type="search" enterKeyHint="done" placeholder={topics.length ? "Find or name a topic" : "Name a topic, e.g. Music"} value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={e => { if (e.key === "Enter" && q.trim() && !exact) create(q) }} aria-label="Find or make a topic" />
         {q.trim() && !exact && <button className="picker-new" onClick={() => create(q)}>+ New topic “{q.trim()}”</button>}
 
@@ -76,7 +76,7 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
 
         <button className="picker-float" onClick={() => pick(null)}>
           <span className="float-dot" aria-hidden="true" />
-          <span><b>No topic: let it float</b><small>It stays on its own until you find it a home.</small></span>
+          <span>Leave it floating, no topic</span>
         </button>
         <button className="linkish picker-undo" onClick={onUndo}>{moving ? "Cancel" : "Delete this recording"}</button>
       </div>
