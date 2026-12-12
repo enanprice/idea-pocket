@@ -95,7 +95,6 @@ export default function RecordScreen() {
         <p className={"rec-label" + (recording && ms >= WARN_MS ? " warn" : "")} aria-live="polite">{label}</p>
         {recording && live.current && <p className="rec-heard" aria-live="off">{heard ? heard.slice(-120) : "Listening…"}</p>}
         {recording && <button className="rec-cancel" onClick={cancel}>Cancel this one</button>}
-        {!recording && !busy && <p className="rec-hint">You'll pick a topic after.</p>}
       </div>
 
       <div className="rec-foot">
@@ -103,7 +102,7 @@ export default function RecordScreen() {
         {rescued > 0 && <p className="rec-rescued">Rescued {rescued} recording{rescued > 1 ? "s" : ""} that got cut off last time. {rescued > 1 ? "They're" : "It's"} saved.</p>}
         {saved && !recording && !picking && <SavedCard note={saved} topic={topicName(saved.topicId)} onMove={() => setPicking({ note: saved, heard: "" })} onUndo={async () => { await deleteNote(db, saved.id); setSaved(null) }} />}
         <p className="rec-count">
-          {count === 0 ? "No ideas yet." : `${count} idea${count > 1 ? "s" : ""} saved on this phone`}
+          {count === 0 ? "No ideas yet" : `${count} idea${count > 1 ? "s" : ""}`}
           {count > 0 && sync.configured && sync.signedIn && (waiting ? ` · ${waiting} waiting to upload` : " · all backed up")}
         </p>
       </div>
@@ -138,8 +137,7 @@ function SavedCard({ note, topic, onUndo, onMove }: { note: Note; topic: string;
     <div className="saved" role="status">
       {/* Once the server has written it out, the title takes the place of "Saved on this phone". */}
       <p className="saved-head"><span className="tick" aria-hidden="true">✓</span> {live?.title || "Saved on this phone"}</p>
-      <p className="saved-meta">{clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where}</p>
-      <p className="saved-back">Back for a second look this time tomorrow.</p>
+      <p className="saved-meta">{clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where} · back tomorrow</p>
       <div className="saved-row">
         <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>
         <button className="undo" onClick={onUndo}>Undo</button>

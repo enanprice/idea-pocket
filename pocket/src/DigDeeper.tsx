@@ -59,26 +59,19 @@ export default function DigDeeper({ title, sub, load, run, blocked, runKey, onUs
         {saved === undefined ? null : busy ? (
           <div className="dig-busy" aria-live="polite">
             <span className="dig-orbit" aria-hidden="true"><i /><i /><i /></span>
-            <p><b>Searching the web and reading sources…</b></p>
-            <p className="dig-muted">This usually takes one to two minutes. You can leave this page; it keeps going and the report will be here when you come back.</p>
+            <p>Reading sources…</p>
+            <p className="dig-muted">A minute or two. You can leave; it carries on.</p>
           </div>
         ) : !r ? (
           <div className="dig-intro">
-            <p>Twiceover's AI looks this idea up on the web and reads what it finds. It comes back with:</p>
-            <ul>
-              <li><b>Who already does something like it</b>, and what they charge</li>
-              <li><b>Real numbers</b> that show how big it could be, drawn as charts</li>
-              <li><b>Where it could go</b>, each with a first step you can take this week</li>
-              <li><b>What would have to be true</b> for it to work, and how to check cheaply</li>
-            </ul>
-            <p className="dig-muted">Every fact links to where it came from. If it can't find a number, it says so rather than guessing.</p>
+            <p>Looks this idea up on the web: who already does it, real numbers, where it could go, and what would have to be true. Every fact links to its source.</p>
             {err && <p className="dig-err">{err}</p>}
             {blocked ? <p className="dig-blocked">{blocked}</p> : <button className="dig-go" onClick={start}>Dig deeper</button>}
             <p className="dig-cost">{COST_NOTE}</p>
           </div>
         ) : (
           <article className="dig-report">
-            {r.demo && <p className="dig-demo">Example layout with made-up numbers. In the app, this is filled from real sources.</p>}
+            {r.demo && <p className="dig-demo">Example with made-up numbers.</p>}
             <p className="dig-summary">{r.summary}</p>
 
             {r.found.length > 0 && <section>

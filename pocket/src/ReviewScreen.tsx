@@ -75,7 +75,7 @@ export default function ReviewScreen() {
       <p className="muted review-sub">
         {due.length ? `${due.length} idea${due.length === 1 ? "" : "s"} waiting for a second look.`
           : resting.length ? `Nothing ready yet. ${resting.length === 1 ? "1 idea is" : `${resting.length} ideas are`} resting: each comes back here a day after you said it, when you can judge it with a clear head.`
-          : ideas.length ? "Nothing waiting. You've given every idea its second look." : "Ideas you record come back here a day later, once you've slept on them, for a second look."}
+          : ideas.length ? "Nothing waiting." : "Ideas come back here a day after you record them."}
       </p>
 
       {current && (
@@ -100,7 +100,7 @@ export default function ReviewScreen() {
           ) : (
             <>
               <DecideButtons note={current} onDecided={decided} also={alsoDue} />
-              {due.length > 1 && <button className="linkish rv-later" onClick={() => setLater(l => [...l.filter(id => id !== current.id), current.id])}>Not now: show me the next one</button>}
+              {due.length > 1 && <button className="linkish rv-later" onClick={() => setLater(l => [...l.filter(id => id !== current.id), current.id])}>Skip for now</button>}
             </>
           )}
         </article>
@@ -124,7 +124,6 @@ export default function ReviewScreen() {
       {resting.length > 0 && (
         <details className="rv-section">
           <summary><h3>Resting <span>{resting.length}</span></h3></summary>
-          <p className="muted small">Said in the last day. Each one comes back on its own; you don't need to do anything.</p>
           {resting.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)} {mark(n)}</b><span className="muted small">{readyIn(readyAt(n) - now)}</span><button className="linkish" onClick={() => setEarly(e => [...e, n.id])}>Look now</button></p>)}
         </details>
       )}
@@ -149,7 +148,6 @@ export default function ReviewScreen() {
       {killed.length > 0 && (
         <details className="rv-section">
           <summary><h3>Dropped <span>{killed.length}</span></h3></summary>
-          <p className="muted small">Still in the Library and search, in case one comes back to life.</p>
           {killed.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)} {mark(n)}</b><button className="linkish" onClick={() => reopen(n)}>Bring back</button></p>)}
         </details>
       )}

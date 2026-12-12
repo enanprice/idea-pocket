@@ -20,13 +20,12 @@ export function InstallCard() {
   return (
     <div className="card install">
       <h2>Put Twiceover on your Home Screen</h2>
-      <p className="muted">On iPhone, that's the only way Twiceover can send you reminders, and it stops iOS from clearing your ideas after a few weeks unused.</p>
+      <p className="muted">The only way an iPhone will send reminders, and it stops iOS clearing your ideas.</p>
       <ol className="steps">
         <li>In Safari, tap <ShareIcon /> Share (bottom of the screen, or top right on iPad).</li>
         <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
         <li>Open Twiceover from its new icon, sign in once more, and turn on reminders here.</li>
       </ol>
-      <p className="muted small">The Home Screen app keeps its own storage, separate from Safari. Your backed-up ideas come back when you sign in there.</p>
     </div>
   );
 }
@@ -52,7 +51,7 @@ export function RemindersCard() {
   return (
     <div className="card">
       <h2>Reminders</h2>
-      <p className="muted">One notification a day at most, and only when something needs you: ideas waiting for a second look, one you saved for later that's due back, or a first step you haven't done yet. Nothing to say, no notification.</p>
+      <p className="muted">One a day at most, and only when something needs you.</p>
       {blocked ? <p className="warn-box">{blocked}</p> : (
         <>
           <div className="row remind-row">
