@@ -1,6 +1,7 @@
 // Straight after recording: "Where does this go?" Pick a topic, a subtopic inside one, make a new one, or leave the
 // idea floating with no topic at all. The recording is already saved before this shows, so closing the app here loses nothing.
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { addTopic, db, editNote, type Note, type Topic } from "./db";
 import { topicColours } from "./topicColors";
@@ -35,7 +36,7 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
   const create = async (name: string, parentId: string | null = null) => { if (name.trim()) await pick((await addTopic(db, name, parentId)).id) };
   const said = (heard || note.transcript || "").replace(/\s+/g, " ").trim();
 
-  return (
+  return createPortal(
     <div className="picker" role="dialog" aria-modal="true" aria-labelledby="picker-h">
       <div className="picker-in">
         {!moving && <p className="picker-saved"><span className="tick" aria-hidden="true">✓</span> Saved on this phone</p>}
@@ -79,6 +80,7 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
         </button>
         <button className="linkish picker-undo" onClick={onUndo}>{moving ? "Cancel" : "Delete this recording"}</button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

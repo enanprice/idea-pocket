@@ -228,7 +228,8 @@ function TopicSheet({ topic, topics, onClose }: { topic: Topic; topics: Topic[];
   const save = async (patch: Parameters<typeof editTopic>[2]) => { await editTopic(db, topic.id, patch); requestSync() };
   const done = async () => { if (name.trim() && name !== live.name) await save({ name }); onClose() };
   const remove = async () => {
-    if (!confirm(`Delete the topic “${live.name}”? Its ideas aren't deleted: they float with no topic${hasSubs ? ", and its subtopics become topics of their own" : ""}.`)) return;
+    const home = live.parentId ? topics.find(t => t.id === live.parentId) : undefined;
+    if (!confirm(`Delete the topic “${live.name}”? Its ideas aren't deleted: ${home ? `they move up into “${home.name}”` : "they float with no topic"}${hasSubs ? ", and its subtopics become topics of their own" : ""}.`)) return;
     await deleteTopic(db, topic.id); requestSync(); onClose();
   };
   return (

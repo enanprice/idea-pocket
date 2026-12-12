@@ -1,6 +1,7 @@
 // The "Dig deeper" page: what the AI found on the web about an idea, laid out as a short report with real charts.
 // Used from the Library (one idea) and from the web (an idea, or the link between two).
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChartView } from "./Charts";
 import { COST_NOTE, type Report } from "./research";
 import "./dig.css";
@@ -44,7 +45,8 @@ export default function DigDeeper({ title, sub, load, run, blocked, runKey, onUs
   const src = (n: number) => (r && n > 0 ? r.sources[n - 1] : undefined);
   const Ref = ({ n }: { n: number }) => { const s = src(n); return s ? <a className="ref" href={s.url} target="_blank" rel="noopener noreferrer" title={s.title}>{n}</a> : null };
 
-  return (
+  // Drawn straight onto the page, not inside whatever opened it: a sliding sheet would otherwise trap it (and cut it short).
+  return createPortal(
     <div className="dig" role="dialog" aria-modal="true" aria-label={"Dig deeper: " + title}>
       <header className="dig-top">
         <button className="dig-back" onClick={onClose}>‹ Back</button>
@@ -128,6 +130,7 @@ export default function DigDeeper({ title, sub, load, run, blocked, runKey, onUs
           </article>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

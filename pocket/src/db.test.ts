@@ -96,6 +96,13 @@ describe("topics and subtopics", () => {
     expect((await d.topics.get(sub.id))?.parentId).toBeNull();
     expect(await d.deletions.get(a.id)).toMatchObject({ kind: "topic" });
   });
+
+  it("deleting a subtopic moves its ideas up into the main topic", async () => {
+    const a = await addTopic(d, "Music"), sub = await addTopic(d, "Lyrics", a.id);
+    const note = await saveRecording(d, { blob: audio("x"), mime: "audio/mp4", startedAt: 1, durationMs: 1000, topicId: sub.id });
+    await deleteTopic(d, sub.id);
+    expect((await d.notes.get(note.id))?.topicId).toBe(a.id);
+  });
 });
 
 describe("written add-ons", () => {

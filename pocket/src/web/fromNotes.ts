@@ -11,10 +11,14 @@ const STOP = new Set("about after again also because been before being could doi
 const words = (t: string) => new Set((t.toLowerCase().match(/[a-z']{4,}/g) || []).filter(w => !STOP.has(w)));
 const list = (ws: string[]) => (ws.length < 2 ? ws.join("") : ws.slice(0, -1).join(", ") + " and " + ws[ws.length - 1]);
 
+// A recording with no words yet gets its date, so ten of them aren't all just "Voice note".
+const webTitle = (n: Note) => (n.title || n.transcript ? displayTitle(n) : `Voice note, ${new Date(n.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`);
+
 export function buildWeb(notes: Note[], topics: DbTopic[], pairs: Pair[], groups: Map<string, Note[]>): WebData {
   // Living ideas only (dropped ones stay in the Library), one dot per idea even if you said it five times.
+  // Recordings that were never written out still count: with no AI and no phone writing-out, that's every idea.
   const seen = new Set<string>();
-  const ideas = notes.filter(n => !n.replyTo && n.decision !== "kill" && (n.title || n.transcript)).sort((a, b) => b.createdAt - a.createdAt)
+  const ideas = notes.filter(n => !n.replyTo && n.decision !== "kill").sort((a, b) => b.createdAt - a.createdAt)
     .filter(n => { const k = groups.get(n.id)?.[0].id ?? n.id; if (seen.has(k)) return false; seen.add(k); return true })
     .slice(0, MAX_IDEAS);
   const rep = new Map<string, string>(); // any mention -> the dot that stands for it
@@ -80,7 +84,7 @@ export function buildWeb(notes: Note[], topics: DbTopic[], pairs: Pair[], groups
   return {
     topics: webTopics,
     ideas: ideas.map(n => ({
-      id: n.id, topicId: topicOf(n), title: displayTitle(n), idea: text(n).slice(0, 220) + (text(n).length > 220 ? "…" : ""),
+      id: n.id, topicId: topicOf(n), title: webTitle(n), idea: text(n).slice(0, 220) + (text(n).length > 220 ? "…" : ""),
       createdAt: n.createdAt, lengthMs: n.noAudio ? 0 : n.durationMs, said: groups.get(n.id)?.length || 1, verdict: n.decision, step: n.nextStep, why: n.why,
       addOns: addOns.get(n.id) || []
     })),

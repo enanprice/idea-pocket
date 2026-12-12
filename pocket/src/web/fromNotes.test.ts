@@ -44,3 +44,11 @@ describe("subtopics in the web", () => {
     expect(w.topics.find(t => t.id === "s")?.color).not.toBe(w.topics.find(t => t.id === "m")?.color); // a lighter shade
   });
 });
+
+describe("recordings with no words", () => {
+  it("still appear in the web, named by their date", () => {
+    const w = buildWeb([note("a", Date.UTC(2026, 0, 5), { title: undefined, transcript: undefined, status: "local" })], [], [], new Map());
+    expect(w.ideas).toHaveLength(1);
+    expect(w.ideas[0].title).toMatch(/^Voice note, /);
+  });
+});

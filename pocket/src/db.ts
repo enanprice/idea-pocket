@@ -158,10 +158,12 @@ export async function editTopic(d: PocketDB, id: string, patch: { name?: string;
   await d.topics.update(id, p);
 }
 
-// Delete a topic. Its ideas float free (no topic); its subtopics become topics of their own.
+// Delete a topic. Its ideas move up into its main topic if it was a subtopic, otherwise they float free (no topic).
+// Its own subtopics become topics of their own. No idea is ever deleted with it.
 export async function deleteTopic(d: PocketDB, id: string) {
+  const t = await d.topics.get(id), home = t?.parentId && (await d.topics.get(t.parentId)) ? t.parentId : null;
   const notes = await d.notes.where("topicId").equals(id).toArray();
-  for (const n of notes) await editNote(d, n.id, { topicId: null });
+  for (const n of notes) await editNote(d, n.id, { topicId: home });
   await d.transaction("rw", d.topics, d.deletions, async () => {
     await d.topics.where("id").anyOf((await d.topics.filter(t => t.parentId === id).primaryKeys()) as string[]).modify({ parentId: null });
     await d.topics.delete(id);

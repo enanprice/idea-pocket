@@ -319,7 +319,8 @@ body { background: radial-gradient(120% 60% at 50% -10%, #142420 0%, var(--bg) 6
 .tree-meta { grid-column: 2; color: var(--muted); font-size: 13px; }
 .tree-chev { grid-column: 3; grid-row: 1 / 3; width: 22px; height: 22px; color: var(--muted); transition: transform .2s; }
 .tree-toggle[aria-expanded="false"] .tree-chev { transform: rotate(-90deg); }
-.tree-edit { flex: none; width: 48px; border: 0; background: none; color: var(--muted); font-size: 20px; }
+.tree-edit { flex: none; width: 48px; border: 0; background: none; color: var(--muted); }
+.tree-edit svg { width: 22px; height: 22px; fill: currentColor; }
 .tree-body { padding: 0 10px 10px; display: grid; gap: 8px; }
 .tree-subtopic { margin-left: 8px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--c) 50%, transparent); }
 .tree-head.sub .tree-toggle { min-height: 48px; padding-left: 4px; }
@@ -351,7 +352,7 @@ body { background: radial-gradient(120% 60% at 50% -10%, #142420 0%, var(--bg) 6
 /* ---- Add-ons: a thread under the idea ---- */
 .addons { list-style: none; margin: 0; padding: 0 0 0 12px; display: grid; gap: 8px; border-left: 2px solid color-mix(in srgb, var(--c, var(--green)) 40%, transparent); }
 .addon { position: relative; display: grid; gap: 6px; }
-.addon::before { content: ""; position: absolute; left: -17px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--bg); border: 2px solid var(--c, var(--green)); }
+.addon::before { content: ""; position: absolute; left: -19px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--bg); border: 2px solid var(--c, var(--green)); }
 .addon-head { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; font-weight: 650; }
 .addon-kind { color: var(--c, var(--green)); }
 .addon-x { margin-left: auto; width: 36px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 20px; line-height: 1; }
@@ -379,6 +380,7 @@ body { background: radial-gradient(120% 60% at 50% -10%, #142420 0%, var(--bg) 6
 .dig-open-icon::after { content: ""; position: absolute; right: -4px; bottom: -4px; width: 9px; height: 2px; background: #5fd39a; transform: rotate(45deg); border-radius: 1px; }
 .form-label { display: grid; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 650; }
 .form-label .field { color: var(--ink); font-weight: 400; }
+.form-label small { font-weight: 400; font-size: 13.5px; line-height: 1.4; }
 .form-label select.field { -webkit-appearance: none; appearance: none; }
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .swatch { width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; background: var(--c); box-shadow: inset 0 0 0 3px var(--bg); }
