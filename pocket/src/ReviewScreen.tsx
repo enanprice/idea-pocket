@@ -3,7 +3,7 @@
 // Below the queue: what you're doing (with its first step), what's parked, and what's killed.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, decide, displayTitle, editNote, isDue, isIdea, type Decision, type Note } from "./db";
+import { db, decide, displayTitle, editNote, isDue, isIdea, isResting, readyAt, type Decision, type Note } from "./db";
 import { DecideButtons, NextStep } from "./Decide";
 import { AddOnButtons, AddOnList } from "./AddOns";
 import { requestSync } from "./syncManager";
@@ -16,11 +16,15 @@ const clock = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.
 const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 const VERB: Record<Decision, string> = { do: "Started", park: "Saved for later", kill: "Dropped" };
 
+// "back in 5 hours", "back in 20 minutes"
+const readyIn = (ms: number) => { const h = Math.floor(ms / 3600e3); return h >= 1 ? `back in ${h} hour${h === 1 ? "" : "s"}` : `back in ${Math.max(1, Math.ceil(ms / 60e3))} min` };
+
 export default function ReviewScreen() {
   const ideas = useLiveQuery(() => db.notes.orderBy("createdAt").filter(isIdea).toArray(), [], undefined);
   const topics = useLiveQuery(() => db.topics.toArray(), [], []);
   const topicName = (id: string | null) => (id && topics.find(t => t.id === id)?.name) || "Unsorted";
   const [later, setLater] = useState<string[]>([]);           // "Not now" this visit: goes to the back of the queue
+  const [early, setEarly] = useState<string[]>([]);           // resting ideas you chose to look at now anyway
   const [planning, setPlanning] = useState<string | null>(null); // just said Do: ask for the first step before moving on
   const [undo, setUndo] = useState<{ before: Note; d: Decision; also: Note[] } | null>(null);
   const echoes = useEchoes();
@@ -29,9 +33,10 @@ export default function ReviewScreen() {
 
   const now = Date.now();
   const due = useMemo(() => {
-    const list = oncePerEcho((ideas || []).filter(n => isDue(n, now)), echoes); // said it 3 times? one card, one verdict
+    const pulled = (ideas || []).filter(n => early.includes(n.id) && isResting(n, now));
+    const list = oncePerEcho([...pulled, ...(ideas || []).filter(n => isDue(n, now))], echoes); // said it 3 times? one card, one verdict
     return [...list.filter(n => !later.includes(n.id)), ...later.map(id => list.find(n => n.id === id)).filter((n): n is Note => !!n)];
-  }, [ideas, later, echoes]);
+  }, [ideas, later, early, echoes]);
   if (!ideas) return <section className="review" />;
 
   const planNote = planning ? ideas.find(n => n.id === planning) : undefined;
@@ -41,6 +46,7 @@ export default function ReviewScreen() {
   const done = once(ideas.filter(n => n.decision === "do" && n.doneAt).sort((a, b) => b.doneAt! - a.doneAt!));
   const parked = once(ideas.filter(n => n.decision === "park" && !isDue(n, now)).sort((a, b) => (a.parkUntil ?? 0) - (b.parkUntil ?? 0)));
   const killed = once(ideas.filter(n => n.decision === "kill").reverse());
+  const resting = once(ideas.filter(n => isResting(n, now) && !early.includes(n.id)).sort((a, b) => a.createdAt - b.createdAt));
   const group = current && echoes.get(current.id);
   const alsoDue = (group || []).filter(n => n.id !== current?.id && isDue(n, now));
   // Ideas you keep coming back to (3+ times), biggest first, once each.
@@ -67,7 +73,9 @@ export default function ReviewScreen() {
     <section className="review">
       <h1>Second look</h1>
       <p className="muted review-sub">
-        {due.length ? `${due.length} idea${due.length === 1 ? "" : "s"} waiting for a second look.` : ideas.length ? "Nothing waiting. You've given every idea its second look." : "Ideas you record wait here until you've slept on them and given them a second look."}
+        {due.length ? `${due.length} idea${due.length === 1 ? "" : "s"} waiting for a second look.`
+          : resting.length ? `Nothing ready yet. ${resting.length === 1 ? "1 idea is" : `${resting.length} ideas are`} resting: each comes back here a day after you said it, when you can judge it with a clear head.`
+          : ideas.length ? "Nothing waiting. You've given every idea its second look." : "Ideas you record come back here a day later, once you've slept on them, for a second look."}
       </p>
 
       {current && (
@@ -111,6 +119,13 @@ export default function ReviewScreen() {
           {knocking.map(g => { const last = g[g.length - 1]; return (
             <div key={g[0].id} className="echo-row"><b>{displayTitle(last)}</b><Echo note={last} group={g} /></div>
           ) })}
+        </details>
+      )}
+      {resting.length > 0 && (
+        <details className="rv-section">
+          <summary><h3>Resting <span>{resting.length}</span></h3></summary>
+          <p className="muted small">Said in the last day. Each one comes back on its own; you don't need to do anything.</p>
+          {resting.map(n => <p key={n.id} className="rv-line"><b>{displayTitle(n)} {mark(n)}</b><span className="muted small">{readyIn(readyAt(n) - now)}</span><button className="linkish" onClick={() => setEarly(e => [...e, n.id])}>Look now</button></p>)}
         </details>
       )}
       {doing.length > 0 && (

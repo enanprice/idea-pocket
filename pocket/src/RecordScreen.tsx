@@ -139,6 +139,7 @@ function SavedCard({ note, topic, onUndo, onMove }: { note: Note; topic: string;
       {/* Once the server has written it out, the title takes the place of "Saved on this phone". */}
       <p className="saved-head"><span className="tick" aria-hidden="true">✓</span> {live?.title || "Saved on this phone"}</p>
       <p className="saved-meta">{clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where}</p>
+      <p className="saved-back">Back for a second look this time tomorrow.</p>
       <div className="saved-row">
         <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>
         <button className="undo" onClick={onUndo}>Undo</button>

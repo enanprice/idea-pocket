@@ -30,7 +30,8 @@ const t = (s: string | null) => (s ? Date.parse(s) : NaN);
 // What today's notification says, or null if nothing needs you (then nothing is sent).
 export function digest(notes: RNote[], now: number): Payload | null {
   const ideas = notes.filter(n => !n.reply_to);
-  const waiting = ideas.filter(n => !n.decision || (n.decision === "park" && t(n.park_until) <= now));
+  // New ideas rest for a day first (as in the app), so they only count once they're ready for a second look.
+  const waiting = ideas.filter(n => (!n.decision && t(n.created_at) <= now - DAY) || (n.decision === "park" && t(n.park_until) <= now));
   const back = ideas.filter(n => n.decision === "park" && t(n.park_until) <= now && t(n.park_until) > now - DAY - 2 * 3600e3)
     .sort((a, b) => t(a.park_until) - t(b.park_until));
   const step = ideas.filter(n => n.decision === "do" && !n.done_at && n.next_step && NUDGE_STEP_ON_DAYS.includes(Math.floor((now - t(n.decided_at)) / DAY)))

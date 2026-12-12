@@ -14,6 +14,10 @@ describe("what the nudge says", () => {
     expect(p.title).toBe("2 ideas waiting for a verdict");
     expect(p.body).toBe("Ready for a second look: Boat");
   });
+  it("doesn't count an idea still resting (said less than a day ago)", () => {
+    expect(digest([n({ created_at: iso(NOW - 3600e3) })], NOW)).toBeNull();
+    expect(digest([n({ created_at: iso(NOW - DAY - 60e3) })], NOW)!.title).toBe("1 idea waiting for a verdict");
+  });
   it("stays quiet when nothing needs you", () => {
     expect(digest([n({ decision: "do", decided_at: iso(NOW - DAY), next_step: "Call Sam" }), n({ decision: "kill" })], NOW)).toBeNull();
   });

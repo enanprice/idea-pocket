@@ -3,7 +3,7 @@
 // or by date. Typing in search shows matches from everywhere.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, deleteNote, deleteTopic, displayTitle, editNote, editTopic, isIdea, topicPath, type Note, type Topic } from "./db";
+import { db, deleteNote, deleteTopic, displayTitle, editNote, editTopic, isIdea, topicPath, type Note, type Topic, isResting } from "./db";
 import { highlight, search, terms } from "./search";
 import Player from "./Player";
 import { DECISION_LABEL, DecideButtons, NextStep } from "./Decide";
@@ -341,7 +341,7 @@ function NoteSheet({ note, topics, onClose, group }: { note: Note; topics: Topic
         </button>
 
         <div className="sheet-decide">
-          <p className="sheet-label">{note.decision ? <>Second look: <b className={"tag " + note.decision}>{DECISION_LABEL[note.decision]}</b>{note.decision === "park" && note.parkUntil ? ` · back ${new Date(note.parkUntil).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}{note.doneAt ? " · first step done ✓" : ""}</> : "Not given its second look yet"}</p>
+          <p className="sheet-label">{note.decision ? <>Second look: <b className={"tag " + note.decision}>{DECISION_LABEL[note.decision]}</b>{note.decision === "park" && note.parkUntil ? ` · back ${new Date(note.parkUntil).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}{note.doneAt ? " · first step done ✓" : ""}</> : isResting(note) ? "Resting: back in Look again a day after you said it (you can decide now if you like)" : "Not given its second look yet"}</p>
           <DecideButtons note={note} />
           {note.decision === "do" && <><NextStep note={note} /><StepOut note={note} /></>}
           {note.decision && <button className="linkish" onClick={async () => { await editNote(db, note.id, { decision: undefined, decidedAt: undefined, parkUntil: undefined, doneAt: undefined }); requestSync() }}>Undo the verdict (back to Look again)</button>}

@@ -213,7 +213,11 @@ export async function decide(d: PocketDB, id: string, decision: Decision | undef
 // What's waiting in Review: ideas with no decision yet, and parked ones whose time is up. Oldest first.
 export const isIdea = (n: Note) => !n.replyTo;
 export const isWritten = (n: Note) => n.mime === "text/plain";
-export const isDue = (n: Note, now = Date.now()) => isIdea(n) && (!n.decision || (n.decision === "park" && (n.parkUntil ?? 0) <= now));
+// A new idea rests for a day before Look again shows it, so you judge it with a clear head, not in the moment.
+export const REST_MS = 24 * 3600e3;
+export const readyAt = (n: Note) => n.createdAt + REST_MS;
+export const isResting = (n: Note, now = Date.now()) => isIdea(n) && !n.decision && readyAt(n) > now;
+export const isDue = (n: Note, now = Date.now()) => isIdea(n) && (n.decision ? n.decision === "park" && (n.parkUntil ?? 0) <= now : readyAt(n) <= now);
 
 // What a note is called in lists: its title, else its first words, else a holding label.
 export function displayTitle(n: Note): string {

@@ -177,6 +177,8 @@ Settings › Reminders › Turn on, then "Send a test notification".
 
 ## How Review works (step 5)
 
+New ideas rest for a day first: an idea shows up in Look again 24 hours after you said it (the badge and the daily reminder count it from then). Until then it sits under "Resting", with a "Look now" button if you can't wait.
+
 - `src/ReviewScreen.tsx`: one idea at a time, oldest first, until it has a verdict. The Review tab shows how many are waiting.
   - **Do**: asks for one small first step. Type it, or tap "Suggest one" and Claude proposes one (online, one AI call,
     uses the idea and your voice replies). Doing items list their step with a "Done ✓".

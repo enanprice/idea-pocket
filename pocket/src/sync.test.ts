@@ -292,14 +292,16 @@ describe("decisions and replies (step 5)", () => {
     expect(server.notes.get(note.id)).toMatchObject({ decision: "do", park_until: null, next_step: "Call Sam" });
   });
 
-  it("what's due: undecided ideas, and parked ones whose time is up, never replies", async () => {
+  it("what's due: undecided ideas once they've rested a day, and parked ones whose time is up, never replies", async () => {
     const a = await record(1), b = await record(2), c = await record(3);
     const reply = await saveRecording(d, { blob: new Blob(["r"]), mime: "audio/mp4", startedAt: 4, durationMs: 1, topicId: null, replyTo: a.id });
+    for (const n of [a, b, c, reply]) await d.notes.update(n.id, { createdAt: 0 });
     await decide(d, b.id, "park", { parkDays: 7, now: 0 }); await decide(d, c.id, "kill");
     const due = (now: number) => d.notes.filter(n => isDue(n, now)).toArray().then(x => x.map(n => n.id));
+    expect(await due(3600e3)).toEqual([]); // said an hour ago: still resting
     expect(await due(86400e3)).toEqual([a.id]);
     expect((await due(8 * 86400e3)).sort()).toEqual([a.id, b.id].sort());
-    expect(await due(0)).not.toContain(reply.id);
+    expect(await due(9 * 86400e3)).not.toContain(reply.id);
   });
 
   it("replies back up, link to their idea, are written out without a title, and go when the idea is deleted", async () => {
