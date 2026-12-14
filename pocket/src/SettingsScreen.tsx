@@ -10,6 +10,7 @@ import { InstallCard, RemindersCard } from "./Reminders";
 import { AI_OFF } from "./sync";
 import { phoneWordsOn, setPhoneWords, speechAvailable } from "./speech";
 import type { Sensitivity } from "./recurrence";
+import { saveCopy } from "./exportIdeas";
 import { aiColoursOn, colourByMeaning, setAiColours } from "./topicColors";
 
 const ago = (t?: number) => {
@@ -131,6 +132,11 @@ function StorageCard() {
       setInfo({ persisted, used: est?.usage });
     })();
   }, []);
+  const [saved, setSaved] = useState("");
+  const save = async () => {
+    try { const r = await saveCopy(); setSaved(r === "downloaded" ? "Saved to your downloads. Words only; the recordings stay here." : r === "shared" ? "Done. Words only; the recordings stay here." : "") }
+    catch (e) { setSaved("Couldn't make the file: " + ((e as Error)?.message || e)) }
+  };
   const ask = async () => { const ok = await navigator.storage?.persist?.().catch(() => false); setInfo(i => ({ ...i, persisted: !!ok })) };
   return (
     <div className="card">
@@ -140,6 +146,8 @@ function StorageCard() {
         {info.persisted ? "The phone has agreed to keep it." : "The phone hasn't promised to keep it. The Home Screen app and backup protect it."}
       </p>
       {info.persisted === false && <button className="btn" onClick={ask}>Ask the phone to keep it</button>}
+      <button className="btn" onClick={save}>Save a copy of your ideas</button>
+      {saved && <p className="status-line">{saved}</p>}
     </div>
   );
 }

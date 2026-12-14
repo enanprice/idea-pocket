@@ -11,7 +11,7 @@
 // It talks to the server only through `Remote`, so the tests can use a fake server.
 import { softer } from "./paletteMove";
 import { linkNew, printLocally, replacePrints } from "./recurrence";
-import { dropTopic, type Note, type PocketDB } from "./db";
+import { dropNote, dropTopic, type Note, type PocketDB } from "./db";
 
 export type RemoteNote = {
   id: string; created_at: string; duration_ms: number; mime: string; size: number;
@@ -47,7 +47,7 @@ const isOff = (e: RemoteError) => e.code === "off";
 export type SyncResult = {
   uploaded: number; failed: number; skipped: number; pulled: number; deleted: number; error?: string;
   transcribed: number; tFailed: number; tError?: string; limitUntil?: number; edited?: number; schemaOld?: boolean;
-  embedded?: number; eError?: string; linked?: number; aiOff?: boolean; topicsGone?: number;
+  embedded?: number; eError?: string; linked?: number; aiOff?: boolean; topicsGone?: number; notesGone?: number; changedElsewhere?: number;
 };
 export const MAX_TRANSCRIBE_PER_SYNC = 10;
 export const EMBED_BATCH = 50, MAX_EMBED_BATCHES = 2; // fingerprints: up to 100 ideas per sync, in 2 calls
@@ -97,7 +97,8 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
   //  - take the server's name, colour and place for ones this phone hasn't changed itself (changed on another phone).
   const pendingTopicDels = new Set(topicDels.map(x => x.id));
   const onServer = (await remote.listTopics()).filter(r => !pendingTopicDels.has(r.id)), serverIds = new Set(onServer.map(r => r.id));
-  for (const t of await d.topics.toArray()) if (t.by === userId && !serverIds.has(t.id)) { await dropTopic(d, t.id); res.topicsGone = (res.topicsGone || 0) + 1 }
+  // (An empty answer is never taken as "you deleted everything": a sign-in hiccup can look like that.)
+  if (onServer.length) for (const t of await d.topics.toArray()) if (t.by === userId && !serverIds.has(t.id)) { await dropTopic(d, t.id); res.topicsGone = (res.topicsGone || 0) + 1 }
   const mine = new Map((await d.topics.toArray()).map(t => [t.id, t]));
   for (const r of onServer) {
     const t = mine.get(r.id), fresh = { name: r.name, parentId: r.parent_id || undefined, color: softer(r.color) || undefined };
@@ -130,7 +131,7 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
       if (partial) res.schemaOld = true;
       // only now: the server has both. A note that already has words (brought in from the old app) needs no transcription.
       // If the server couldn't take its decision yet, keep it marked so it's sent once the server is updated.
-      await d.notes.update(n.id, { status: n.transcript !== undefined ? "transcribed" : "uploaded", remotePath: path, attempts: undefined, nextTryAt: undefined, syncError: undefined, dirty: partial && hasStep5(n) ? now : undefined });
+      await d.notes.update(n.id, { status: n.transcript !== undefined ? "transcribed" : "uploaded", remotePath: path, by: userId, attempts: undefined, nextTryAt: undefined, syncError: undefined, dirty: partial && hasStep5(n) ? now : undefined });
       res.uploaded++;
     } catch (e) {
       const attempts = (n.attempts || 0) + 1;
@@ -158,13 +159,42 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
     catch (e) { res.error = message(e); if (isNetworkError(e)) return res }
   }
 
-  // 4. Bring down what the server has and this phone doesn't (a new phone, a reinstall, another address).
+  // 4. Bring this phone's ideas in line with the server's.
+  const serverNotes = await remote.listNotes(), onServerIds = new Set(serverNotes.map(r => r.id));
+  //  - one this phone synced with this account that the server no longer has was deleted on another phone: remove it here too.
+  //    (As with topics, an empty answer is never taken as "everything was deleted".)
+  const syncedHere = (n: Note) => n.status !== "local" && (n.by === userId || (!n.by && !!n.remotePath && n.remotePath.startsWith(userId + "/")));
+  const vanished = serverNotes.length ? (await d.notes.toArray()).filter(n => syncedHere(n) && !onServerIds.has(n.id)) : [];
+  if (vanished.length) {
+    const before = await d.notes.count();
+    for (const n of vanished) await dropNote(d, n.id); // its add-ons go with it
+    res.notesGone = before - (await d.notes.count());
+  }
+  //  - add what this phone hasn't got (a new phone, a reinstall, another address);
   const gone = new Set((await d.deletions.toCollection().primaryKeys()) as string[]);
   const have = new Set((await d.notes.toCollection().primaryKeys()) as string[]);
-  const serverNotes = await remote.listNotes();
   const missing = serverNotes.filter(r => !have.has(r.id) && !gone.has(r.id));
-  if (missing.length) await d.notes.bulkAdd(missing.map(fromRemote));
+  if (missing.length) await d.notes.bulkAdd(missing.map(r => ({ ...fromRemote(r), by: userId })));
   res.pulled = missing.length;
+  //  - take the server's title, topic and verdict for ideas this phone hasn't changed itself (changed on another phone).
+  const topicIds = new Set((await d.topics.toCollection().primaryKeys()) as string[]);
+  for (const r of serverNotes) {
+    const n = have.has(r.id) ? await d.notes.get(r.id) : undefined;
+    if (!n || n.dirty || n.status === "local") continue;
+    const patch: Partial<Note> = {};
+    if (r.title && r.title !== n.title) patch.title = r.title;
+    if (r.topic_id !== n.topicId && (r.topic_id === null || topicIds.has(r.topic_id))) patch.topicId = r.topic_id;
+    if ("decision" in r) { // only when the server has the verdict columns, or a missing one would wipe the verdict here
+      const decision = r.decision === "do" || r.decision === "park" || r.decision === "kill" ? r.decision : undefined;
+      const fresh = { decision, decidedAt: msOrUndef(r.decided_at), parkUntil: msOrUndef(r.park_until), nextStep: r.next_step || undefined, doneAt: msOrUndef(r.done_at) };
+      for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) if (fresh[k] !== n[k]) Object.assign(patch, { [k]: fresh[k] });
+    }
+    if (n.by !== userId) patch.by = userId;
+    if (!Object.keys(patch).length) continue;
+    // not if it was changed here while the list was on its way
+    const changed = await d.notes.where("id").equals(r.id).filter(x => !x.dirty).modify(patch);
+    if (changed && Object.keys(patch).some(k => k !== "by")) res.changedElsewhere = (res.changedElsewhere || 0) + 1;
+  }
   // Notes this phone has that were written out elsewhere (another phone, or a reply this phone missed).
   const written = new Map(serverNotes.filter(r => r.transcript !== null).map(r => [r.id, r]));
   for (const n of await d.notes.where("status").equals("uploaded").toArray()) {

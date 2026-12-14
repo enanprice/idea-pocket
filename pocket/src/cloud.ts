@@ -49,14 +49,27 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
       if (paths.length) must(await sb.storage.from("audio").remove(paths));
       must(await sb.from("notes").delete().in("id", items.map(i => i.id)));
     },
+    // In pages of 1000 (the server's most per request), so a big library comes down whole. Sync relies on this list
+    // being complete: an idea missing from it is taken as deleted on another phone.
     async listNotes() {
+      const page = async (cols: string) => {
+        const out: RemoteNote[] = [];
+        for (let from = 0; ; from += 1000) {
+          const r = await sb.from("notes").select(cols).order("created_at").order("id").range(from, from + 999);
+          if (r.error) return { error: r.error, out };
+          out.push(...(r.data as unknown as RemoteNote[]));
+          if (r.data.length < 1000) return { out };
+        }
+      };
       if (step5Cols !== false) {
-        const r = await sb.from("notes").select(NOTE_COLS + "," + STEP5_COLS).order("created_at").limit(5000);
-        if (!r.error) { step5Cols = true; return r.data as unknown as RemoteNote[] }
+        const r = await page(NOTE_COLS + "," + STEP5_COLS);
+        if (!r.error) { step5Cols = true; return r.out }
         if (!missingColumn(r.error)) throw r.error;
         step5Cols = false;
       }
-      return must(await sb.from("notes").select(NOTE_COLS).order("created_at").limit(5000)) as unknown as RemoteNote[];
+      const r = await page(NOTE_COLS);
+      if (r.error) throw r.error;
+      return r.out;
     },
     async listTopics() {
       if (topicCols !== false) {

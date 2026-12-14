@@ -1,7 +1,7 @@
 // Tests for the upload queue, using a fake server. Run with: npm test
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addTopic, addWritten, decide, deleteNote, deleteTopic, editNote, editTopic, isDue, PocketDB, saveRecording } from "./db";
+import { addTopic, addWritten, decide, deleteNote, dropNote, deleteTopic, editNote, editTopic, isDue, PocketDB, saveRecording } from "./db";
 import { echoGroups, echoLine } from "./recurrence";
 import { playableAudio } from "./audio";
 import { backoffMs, EMBED_BATCH, MAX_TRANSCRIBE_PER_SYNC, RemoteError, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
@@ -558,5 +558,85 @@ describe("subtopics, colours and written add-ons", () => {
     const w = [...server.notes.values()].find(r => r.reply_to === idea.id)!;
     expect(w).toMatchObject({ audio_path: "", transcript: "Try it at the Saturday market", mime: "text/plain" });
     expect(server.tCalls).toBe(1); // only the idea itself
+  });
+});
+
+describe("ideas changed or deleted on another phone", () => {
+  const twoPhones = async () => {
+    const other = new PocketDB("sync-other-" + n++);
+    const music = await addTopic(d, "Music");
+    const a = await record(1), b = await record(2);
+    await syncOnce(d, server, "u"); await syncOnce(other, server, "u");
+    return { other, music, a, b };
+  };
+
+  it("a new title, topic and verdict reach the other phone", async () => {
+    const { other, music, a } = await twoPhones();
+    await editNote(d, a.id, { title: "Boat café", topicId: music.id });
+    await decide(d, a.id, "park", { parkDays: 7, now: 5000 });
+    await syncOnce(d, server, "u");
+    const r = await syncOnce(other, server, "u");
+    expect(r.changedElsewhere).toBe(1);
+    expect(await other.notes.get(a.id)).toMatchObject({ title: "Boat café", topicId: music.id, decision: "park", decidedAt: 5000, parkUntil: 5000 + 7 * 86400e3 });
+    await decide(other, a.id, undefined); // undone on the other phone
+    await syncOnce(other, server, "u"); await syncOnce(d, server, "u");
+    expect((await d.notes.get(a.id))?.decision).toBeUndefined();
+    await other.delete();
+  });
+
+  it("a change made here and not sent yet isn't overwritten by the server's older copy", async () => {
+    const { other, a } = await twoPhones();
+    await editNote(d, a.id, { title: "From phone one" }); await syncOnce(d, server, "u");
+    await editNote(other, a.id, { title: "From phone two" });
+    server.failNoteSave = true; await syncOnce(other, server, "u"); server.failNoteSave = false;
+    expect((await other.notes.get(a.id))?.title).toBe("From phone two");
+    await syncOnce(other, server, "u");
+    expect(server.notes.get(a.id)?.title).toBe("From phone two");
+    await other.delete();
+  });
+
+  it("an idea deleted on one phone goes from the other, add-ons and all", async () => {
+    const { other, a, b } = await twoPhones();
+    const addOn = await addWritten(d, await d.notes.get(a.id) as never, "with a sail");
+    await syncOnce(d, server, "u"); await syncOnce(other, server, "u");
+    expect(await other.notes.get(addOn.id)).toBeDefined();
+    await deleteNote(d, a.id);
+    await syncOnce(d, server, "u");
+    const r = await syncOnce(other, server, "u");
+    expect(r.notesGone).toBe(2);
+    expect(await other.notes.get(a.id)).toBeUndefined();
+    expect(await other.notes.get(addOn.id)).toBeUndefined();
+    expect(await other.notes.get(b.id)).toBeDefined();
+    expect(await other.deletions.count()).toBe(0); // nothing to tell the server, it already knows
+    await other.delete();
+  });
+
+  it("keeps ideas that aren't uploaded yet, belong to another account, or when the server answers with nothing", async () => {
+    const a = await record(1);
+    await syncOnce(d, server, "u");
+    const waiting = await record(2);
+    const empty = new FakeServer(); empty.failUploads = "network";
+    await syncOnce(d, empty, "u"); // empty answer: never "everything was deleted"
+    const elsewhere = new FakeServer(); elsewhere.notes.set("x", { ...server.notes.get(a.id)!, id: "x" });
+    await syncOnce(d, elsewhere, "someone-else");
+    expect(await d.notes.get(a.id)).toBeDefined();
+    expect(await d.notes.get(waiting.id)).toBeDefined();
+  });
+
+  it("doesn't wipe a verdict while the server can't hold verdicts yet", async () => {
+    const a = await record(1);
+    await syncOnce(d, server, "u");
+    server.oldSchema = true;
+    await decide(d, a.id, "do");
+    await syncOnce(d, server, "u");
+    expect((await d.notes.get(a.id))?.decision).toBe("do");
+  });
+
+  it("dropNote removes an idea here without telling the server", async () => {
+    const a = await record(1);
+    await syncOnce(d, server, "u");
+    await dropNote(d, a.id);
+    expect(await d.notes.get(a.id)).toBeUndefined();
+    expect(await d.deletions.count()).toBe(0);
   });
 });

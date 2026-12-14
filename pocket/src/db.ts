@@ -37,6 +37,7 @@ export type Note = {
   tNextTryAt?: number; // don't ask the server to write it out again before this
   tError?: string;     // why the last transcription failed
   dirty?: number;      // changed on this phone (title, topic) since the server last heard; when it changed
+  by?: string;         // the account it was last synced with. One that account's server no longer has was deleted on another phone.
   noAudio?: boolean;   // there's no recording at all (some notes brought in from the old app)
   importedFrom?: "old"; // brought in from the old Idea Pocket
   idea?: string; why?: string; nextStep?: string; // the old app's AI summary (nextStep is also step 5's "first step")
@@ -109,12 +110,15 @@ export async function saveRecording(d: PocketDB, r: { blob: Blob; mime: string; 
 // Delete a note. If the server already has it, leave a marker so sync deletes it there too
 // (otherwise the next sync would bring it straight back).
 // Deleting an idea deletes its voice replies too.
-export async function deleteNote(d: PocketDB, id: string) {
+export async function deleteNote(d: PocketDB, id: string) { await removeNote(d, id, true) }
+// Deleted on another phone: the server already knows, so it goes from here without being sent again.
+export async function dropNote(d: PocketDB, id: string) { await removeNote(d, id, false) }
+async function removeNote(d: PocketDB, id: string, tellServer: boolean) {
   await d.transaction("rw", [d.notes, d.audio, d.deletions, d.vectors, d.links], async () => {
     const replies = await d.notes.filter(n => n.replyTo === id).toArray();
     for (const n of [await d.notes.get(id), ...replies]) {
       if (!n) continue;
-      if (n.status !== "local") await d.deletions.put({ id: n.id, remotePath: n.remotePath });
+      if (tellServer && n.status !== "local") await d.deletions.put({ id: n.id, remotePath: n.remotePath });
       await d.notes.delete(n.id); await d.audio.delete(n.id);
     }
     await d.vectors.delete(id);
