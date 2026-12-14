@@ -164,6 +164,44 @@ describe("uploading", () => {
     expect(server.topics.get(t.id)?.name).toBe("Mine, newer");
   });
 
+  it("a topic deleted on one phone goes from the other too, and its ideas move the same way on both", async () => {
+    const other = new PocketDB("sync-other-" + n++);
+    const music = await addTopic(d, "Music"), lyrics = await addTopic(d, "Lyrics", music.id), demos = await addTopic(d, "Demos", lyrics.id);
+    const travel = await addTopic(d, "Travel");
+    const inLyrics = await record(1, lyrics.id), inTravel = await record(2, travel.id);
+    await syncOnce(d, server, "u"); await syncOnce(other, server, "u");
+    expect(await other.topics.count()).toBe(4);
+    await deleteTopic(d, lyrics.id); // a subtopic: its ideas go up into Music
+    await deleteTopic(d, travel.id); // a main topic: its ideas float
+    await syncOnce(d, server, "u");
+    const r = await syncOnce(other, server, "u");
+    expect(r.topicsGone).toBe(2);
+    expect(await other.topics.get(lyrics.id)).toBeUndefined();
+    expect(await other.topics.get(travel.id)).toBeUndefined();
+    expect((await other.notes.get(inLyrics.id))?.topicId).toBe(music.id);
+    expect((await other.notes.get(inTravel.id))?.topicId).toBeNull();
+    expect(await other.topics.get(demos.id)).toBeDefined(); // nothing else touched
+    expect(server.topics.has(lyrics.id) || server.topics.has(travel.id)).toBe(false); // and the other phone didn't bring them back
+    expect(server.notes.get(inLyrics.id)?.topic_id).toBe(music.id);
+    await other.delete();
+  });
+
+  it("never removes a topic only because a different account's server hasn't got it", async () => {
+    const t = await addTopic(d, "Music");
+    await syncOnce(d, server, "u");
+    const elsewhere = new FakeServer();
+    await syncOnce(d, elsewhere, "someone-else");
+    expect(await d.topics.get(t.id)).toBeDefined();
+  });
+
+  it("a topic made on this phone and not sent yet isn't mistaken for one deleted elsewhere", async () => {
+    await syncOnce(d, server, "u");
+    const t = await addTopic(d, "New");
+    await syncOnce(d, server, "u");
+    expect(await d.topics.get(t.id)).toBeDefined();
+    expect(server.topics.get(t.id)?.name).toBe("New");
+  });
+
   it("old bright topic colours coming from the server are moved to the softer ones", async () => {
     server.topics.set("t1", { id: "t1", name: "Money", created_at: "2026-12-01T10:00:00.000Z", color: "#f2c94c" });
     await syncOnce(d, server, "u");

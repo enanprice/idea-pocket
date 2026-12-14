@@ -52,7 +52,8 @@ export type Audio = { id: string; blob: Blob };
 // A topic can sit under one other topic (a subtopic). Only one level deep, so the Library and the web stay readable.
 // color: picked by you, or by the AI from what the topic is about (Settings); unset = the next colour in the palette.
 // dirty: changed on this phone since the server last had it (new, renamed, moved or recoloured), so the next sync sends it.
-export type Topic = { id: string; name: string; createdAt: number; parentId?: string | null; color?: string; colorBy?: "you" | "ai" | "guess"; dirty?: 1 };
+// by: the account it was last synced with. A topic that account's server no longer has was deleted on another phone.
+export type Topic = { id: string; name: string; createdAt: number; parentId?: string | null; color?: string; colorBy?: "you" | "ai" | "guess"; dirty?: 1; by?: string };
 export type Deletion = { id: string; remotePath?: string; kind?: "topic" };
 // "Dig deeper": what the AI found when it researched an idea (or the link between two). See src/research.ts.
 export type ResearchRow = { id: string; at: number; report: unknown };
@@ -165,14 +166,20 @@ export async function editTopic(d: PocketDB, id: string, patch: { name?: string;
 
 // Delete a topic. Its ideas move up into its main topic if it was a subtopic, otherwise they float free (no topic).
 // Its own subtopics become topics of their own. No idea is ever deleted with it.
-export async function deleteTopic(d: PocketDB, id: string) {
+export async function deleteTopic(d: PocketDB, id: string) { await removeTopic(d, id, true) }
+
+// The same, for a topic deleted on another phone: its ideas move the same way they did there, and there's nothing to
+// tell the server (it already knows).
+export async function dropTopic(d: PocketDB, id: string) { await removeTopic(d, id, false) }
+
+async function removeTopic(d: PocketDB, id: string, tellServer: boolean) {
   const t = await d.topics.get(id), home = t?.parentId && (await d.topics.get(t.parentId)) ? t.parentId : null;
   const notes = await d.notes.where("topicId").equals(id).toArray();
   for (const n of notes) await editNote(d, n.id, { topicId: home });
   await d.transaction("rw", d.topics, d.deletions, async () => {
     await d.topics.where("id").anyOf((await d.topics.filter(t => t.parentId === id).primaryKeys()) as string[]).modify({ parentId: null, dirty: 1 });
     await d.topics.delete(id);
-    await d.deletions.put({ id, kind: "topic" });
+    if (tellServer) await d.deletions.put({ id, kind: "topic" });
   });
 }
 
