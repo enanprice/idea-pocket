@@ -31,9 +31,12 @@ code { font-size: .85em; }
   font-size: 12.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); font-weight: 400; }
 
 /* ---- bottom bar ---- */
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 .tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px; border: 0; background: none; color: var(--faint); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .tab svg { width: 22px; height: 22px; }
+/* small iPhones (SE): tighter lettering so "Look again" still fits on one line in an equal-width tab */
+@media (max-width: 400px) { .tab { letter-spacing: .04em; } }
+@media (max-width: 340px) { .tab { font-size: 9px; letter-spacing: .02em; } }
 .tab[aria-current="page"] { color: var(--ink); }
 .badge { position: absolute; top: 7px; left: calc(50% + 7px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--spark); color: var(--bg); font-size: 11px; letter-spacing: 0; line-height: 17px; text-align: center; }
 .web-tab { position: fixed; left: 0; right: 0; top: 0; bottom: var(--tabs); --cw-bottom: 0px; }

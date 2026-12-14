@@ -1,5 +1,6 @@
 // Tests for the parts that must never lose a recording. Run with: npm test
 import "fake-indexeddb/auto";
+import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addTopic, addWritten, deleteNote, deleteTopic, editTopic, PocketDB, recoverDrafts, saveRecording, topicPath } from "./db";
 
@@ -113,5 +114,19 @@ describe("written add-ons", () => {
     expect(await d.audio.get(w.id)).toBeUndefined();
     await deleteNote(d, idea.id); // deleting the idea takes its add-ons with it
     expect(await d.notes.get(w.id)).toBeUndefined();
+  });
+});
+
+describe("updating the app", () => {
+  it("moves old bright topic colours to the softer ones and marks every topic to send once", async () => {
+    const name = "upgrade-" + Math.random();
+    const old = new Dexie(name);
+    old.version(4).stores({ notes: "id, createdAt, topicId, status", audio: "id", topics: "id, name", drafts: "++seq, draftId", deletions: "id", vectors: "id", links: "key, a, b", research: "id" });
+    await old.table("topics").bulkAdd([{ id: "a", name: "Money", createdAt: 1, color: "#f2c94c" }, { id: "b", name: "Mine", createdAt: 2, color: "#123456", colorBy: "you" }]);
+    old.close();
+    const now = new PocketDB(name);
+    expect(await now.topics.get("a")).toMatchObject({ color: "#d4b264", dirty: 1 });
+    expect(await now.topics.get("b")).toMatchObject({ color: "#123456", dirty: 1 }); // a colour you picked that isn't from the old set stays
+    await now.delete();
   });
 });

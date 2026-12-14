@@ -1,7 +1,7 @@
 // Tests for the upload queue, using a fake server. Run with: npm test
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addTopic, addWritten, decide, deleteNote, deleteTopic, editNote, isDue, PocketDB, saveRecording } from "./db";
+import { addTopic, addWritten, decide, deleteNote, deleteTopic, editNote, editTopic, isDue, PocketDB, saveRecording } from "./db";
 import { echoGroups, echoLine } from "./recurrence";
 import { playableAudio } from "./audio";
 import { backoffMs, EMBED_BATCH, MAX_TRANSCRIBE_PER_SYNC, RemoteError, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
@@ -136,6 +136,38 @@ describe("uploading", () => {
     await syncOnce(d, server, "u");
     expect(server.topics.get(t.id)?.name).toBe("Music");
     expect([...server.notes.values()][0].topic_id).toBe(t.id);
+  });
+
+  it("a topic renamed, moved or recoloured on one phone reaches the other, and the other doesn't put it back", async () => {
+    const other = new PocketDB("sync-other-" + n++);
+    const music = await addTopic(d, "Music"), work = await addTopic(d, "Work");
+    await syncOnce(d, server, "u"); await syncOnce(other, server, "u");
+    expect((await other.topics.get(music.id))?.name).toBe("Music");
+    await editTopic(d, music.id, { name: "Songs", color: "#a993d6", parentId: work.id });
+    await syncOnce(d, server, "u");
+    await syncOnce(other, server, "u"); // used to send its stale "Music" back up here
+    expect(server.topics.get(music.id)).toMatchObject({ name: "Songs", color: "#a993d6", parent_id: work.id });
+    expect(await other.topics.get(music.id)).toMatchObject({ name: "Songs", color: "#a993d6", parentId: work.id });
+    await syncOnce(d, server, "u");
+    expect((await d.topics.get(music.id))?.name).toBe("Songs");
+    await other.delete();
+  });
+
+  it("only sends topics that changed, and a change made on this phone isn't overwritten by the server's older copy", async () => {
+    const t = await addTopic(d, "Music");
+    await syncOnce(d, server, "u");
+    expect((await d.topics.get(t.id))?.dirty).toBeUndefined();
+    server.topics.set(t.id, { ...server.topics.get(t.id)!, name: "From the other phone" });
+    await editTopic(d, t.id, { name: "Mine, newer" });
+    await syncOnce(d, server, "u");
+    expect((await d.topics.get(t.id))?.name).toBe("Mine, newer");
+    expect(server.topics.get(t.id)?.name).toBe("Mine, newer");
+  });
+
+  it("old bright topic colours coming from the server are moved to the softer ones", async () => {
+    server.topics.set("t1", { id: "t1", name: "Money", created_at: "2026-12-01T10:00:00.000Z", color: "#f2c94c" });
+    await syncOnce(d, server, "u");
+    expect((await d.topics.get("t1"))?.color).toBe("#d4b264");
   });
 });
 
@@ -460,14 +492,14 @@ describe("free mode (no AI keys on the server yet)", () => {
 describe("subtopics, colours and written add-ons", () => {
   it("sends subtopics after their topic, with colour, and brings them down on a new phone", async () => {
     const music = await addTopic(d, "Music"), lyrics = await addTopic(d, "Lyrics", music.id);
-    await d.topics.update(music.id, { color: "#b48cff" });
+    await d.topics.update(music.id, { color: "#a993d6" });
     await syncOnce(d, server, "u");
     expect(server.topics.get(lyrics.id)).toMatchObject({ parent_id: music.id });
-    expect(server.topics.get(music.id)).toMatchObject({ color: "#b48cff", parent_id: null });
+    expect(server.topics.get(music.id)).toMatchObject({ color: "#a993d6", parent_id: null });
     const other = new PocketDB("sync-other-" + n++);
     await syncOnce(other, server, "u");
     expect(await other.topics.get(lyrics.id)).toMatchObject({ parentId: music.id });
-    expect(await other.topics.get(music.id)).toMatchObject({ color: "#b48cff" });
+    expect(await other.topics.get(music.id)).toMatchObject({ color: "#a993d6" });
     await other.delete();
   });
 

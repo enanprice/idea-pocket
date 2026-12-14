@@ -9,7 +9,7 @@ type Seed = Omit<Idea, "topicId"> & { step?: string };
 type Pool = { topic: Topic; sub: { id: string; name: string; ideas: string[] }; ideas: Seed[] };
 
 const POOLS: Pool[] = [
-  { topic: { id: "biz", name: "Business", color: "#f2c94c" }, sub: { id: "biz-s", name: "Local services", ideas: ["biz-1", "biz-2", "biz-6"] }, ideas: [
+  { topic: { id: "biz", name: "Business", color: "#d4b264" }, sub: { id: "biz-s", name: "Local services", ideas: ["biz-1", "biz-2", "biz-6"] }, ideas: [
     { id: "biz-1", title: "Dog walks paid in coffee", idea: "Dog walkers get paid in café credit instead of cash.", step: "Ask three cafés on your route if they'd try it.", tags: ["local", "money", "outdoors"] },
     { id: "biz-2", title: "Tool library on your street", idea: "Neighbours borrow drills and ladders from one shared shed.", step: "Count how many drills are on your road.", tags: ["community", "local", "money"] },
     { id: "biz-3", title: "Subscription for broken things", idea: "Pay monthly and someone fixes whatever breaks in your house.", step: "Ask five friends what's broken at home right now.", tags: ["money", "time"] },
@@ -18,7 +18,7 @@ const POOLS: Pool[] = [
     { id: "biz-6", title: "Shop-window gallery", idea: "Empty shop windows rented to local artists by the week.", step: "Photograph every empty window in town.", tags: ["local", "story", "money"] },
     { id: "biz-7", title: "Price tags that explain themselves", idea: "Every product shows where its price goes: materials, wages, profit.", step: "Break down the price of one thing you sell or buy.", tags: ["money", "story", "teaching"] }
   ] },
-  { topic: { id: "mus", name: "Music", color: "#b48cff" }, sub: { id: "mus-s", name: "Recording", ideas: ["mus-1", "mus-6", "mus-7"] }, ideas: [
+  { topic: { id: "mus", name: "Music", color: "#a993d6" }, sub: { id: "mus-s", name: "Recording", ideas: ["mus-1", "mus-6", "mus-7"] }, ideas: [
     { id: "mus-1", title: "Walk-to-work beat", idea: "A song built only from the sounds of my walk to work.", step: "Record your walk tomorrow with your phone in your pocket.", tags: ["sound", "outdoors", "habit"] },
     { id: "mus-2", title: "Park choir, no auditions", idea: "A choir that meets in a park and lets anyone sing.", step: "Pick a park and a time and tell five people.", tags: ["community", "sound", "outdoors"] },
     { id: "mus-3", title: "An EP about local streets", idea: "Every track is about one street in town.", step: "Write down five streets that mean something to you.", tags: ["local", "story", "sound"] },
@@ -27,7 +27,7 @@ const POOLS: Pool[] = [
     { id: "mus-6", title: "Kitchen percussion pack", idea: "A beat pack recorded only from pots, pans and cutlery.", step: "Record ten kitchen hits tonight.", tags: ["sound", "food"] },
     { id: "mus-7", title: "A one-minute song a day", idea: "Write and record a 60-second song every day for a month.", step: "Do day one before bed.", tags: ["habit", "time", "sound"] }
   ] },
-  { topic: { id: "fit", name: "Fitness", color: "#ff7a59" }, sub: { id: "fit-s", name: "Running", ideas: ["fit-1", "fit-3", "fit-7"] }, ideas: [
+  { topic: { id: "fit", name: "Fitness", color: "#d98a6c" }, sub: { id: "fit-s", name: "Running", ideas: ["fit-1", "fit-3", "fit-7"] }, ideas: [
     { id: "fit-1", title: "Couch to hill", idea: "Like couch-to-5k, but the goal is walking up the nearest big hill.", step: "Find the nearest hill and how long the walk is.", tags: ["outdoors", "habit"] },
     { id: "fit-2", title: "Gym buddies by timetable", idea: "Pair people whose free hours overlap, not whose goals match.", step: "Ask a friend which mornings they're free.", tags: ["community", "time"] },
     { id: "fit-3", title: "Run club that ends at a café", idea: "Every route finishes at a different independent café.", step: "Plan one 5k route that ends at a café.", tags: ["community", "local", "food"] },
@@ -36,7 +36,7 @@ const POOLS: Pool[] = [
     { id: "fit-6", title: "Steps into savings", idea: "Every 10,000 steps moves £1 into a savings pot.", step: "Set up a savings pot and try it for a week.", tags: ["money", "habit"] },
     { id: "fit-7", title: "Litter-pick running", idea: "Run a route and pick up litter as you go.", step: "Take a bag on your next run.", tags: ["outdoors", "local", "community"] }
   ] },
-  { topic: { id: "yt", name: "YouTube", color: "#ff5c8a" }, sub: { id: "yt-s", name: "Series", ideas: ["yt-2", "yt-3", "yt-7"] }, ideas: [
+  { topic: { id: "yt", name: "YouTube", color: "#cf8297" }, sub: { id: "yt-s", name: "Series", ideas: ["yt-2", "yt-3", "yt-7"] }, ideas: [
     { id: "yt-1", title: "Why things cost that much", idea: "Videos breaking down the price of everyday things.", step: "Script one video about the price of a coffee.", tags: ["money", "teaching", "story"] },
     { id: "yt-2", title: "One street, one year", idea: "Film the same street once a week for a year.", step: "Pick the street and film week one.", tags: ["local", "story", "time"] },
     { id: "yt-3", title: "30 days to learn a skill", idea: "Film every attempt at a new skill and publish day 30.", step: "Choose the skill and film day one.", tags: ["habit", "teaching", "time"] },
@@ -45,7 +45,7 @@ const POOLS: Pool[] = [
     { id: "yt-6", title: "Strangers' best ideas", idea: "Ask people on the street for the idea they never did.", step: "Ask three people this week, even without a camera.", tags: ["story", "community"] },
     { id: "yt-7", title: "Behind the shop counter", idea: "Work a day in a different local shop each episode.", step: "Ask one shop owner if you can shadow them.", tags: ["local", "story"] }
   ] },
-  { topic: { id: "trv", name: "Travel", color: "#4cc3ff" }, sub: { id: "trv-s", name: "Cheap trips", ideas: ["trv-1", "trv-5", "trv-7"] }, ideas: [
+  { topic: { id: "trv", name: "Travel", color: "#7fb2d0" }, sub: { id: "trv-s", name: "Cheap trips", ideas: ["trv-1", "trv-5", "trv-7"] }, ideas: [
     { id: "trv-1", title: "Sleeper trains only", idea: "Holidays where every leg is an overnight train.", step: "Look up one sleeper route from your nearest city.", tags: ["outdoors", "time"] },
     { id: "trv-2", title: "House swap for skills", idea: "Swap homes and teach each other something while you're there.", step: "Write down one thing you could teach.", tags: ["community", "teaching"] },
     { id: "trv-3", title: "Walk a whole river", idea: "Follow one river from source to sea on foot.", step: "Find where your nearest river starts.", tags: ["outdoors", "story"] },
@@ -54,7 +54,7 @@ const POOLS: Pool[] = [
     { id: "trv-6", title: "Postcards to future me", idea: "Send yourself a postcard from every trip, opened a year later.", step: "Buy a postcard on your next day out.", tags: ["story", "time", "habit"] },
     { id: "trv-7", title: "The £100 weekend", idea: "A full weekend away on £100, everything included.", step: "Price one cheap weekend from where you live.", tags: ["money", "outdoors"] }
   ] },
-  { topic: { id: "food", name: "Food", color: "#ffa94d" }, sub: { id: "food-s", name: "Food nights", ideas: ["food-1", "food-4", "food-6"] }, ideas: [
+  { topic: { id: "food", name: "Food", color: "#d6a066" }, sub: { id: "food-s", name: "Food nights", ideas: ["food-1", "food-4", "food-6"] }, ideas: [
     { id: "food-1", title: "Launderette supper club", idea: "Dinner served while the machines run.", step: "Ask a launderette owner about one evening.", tags: ["community", "local", "food"] },
     { id: "food-2", title: "Five lunches, one shop", idea: "A weekly box that makes five desk lunches from one shop.", step: "Plan five lunches from one £15 shop.", tags: ["food", "time", "money"] },
     { id: "food-3", title: "Grandparent recipe swap", idea: "Film grandparents cooking their one signature dish.", step: "Ask a grandparent what their dish is.", tags: ["story", "teaching", "food"] },

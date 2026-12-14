@@ -9,6 +9,7 @@
 //    when the daily limit is hit, and gives up on a note only if the server says it never can (e.g. too long).
 //
 // It talks to the server only through `Remote`, so the tests can use a fake server.
+import { softer } from "./paletteMove";
 import { linkNew, printLocally, replacePrints } from "./recurrence";
 import type { Note, PocketDB } from "./db";
 
@@ -90,8 +91,14 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
   }
 
   // 2. Topics (notes point at them). Main topics first, so a subtopic's parent is always there before it.
-  const topics = (await d.topics.toArray()).sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId));
-  if (topics.length) await remote.upsertTopics(topics.map(t => ({ id: t.id, name: t.name, created_at: iso(t.createdAt), parent_id: t.parentId ?? null, color: t.color ?? null })));
+  // Only the ones changed on this phone: sending every topic every time would put this phone's old name back over a
+  // rename made on another phone. A topic changed again while this upload runs stays marked, and goes next time.
+  const allTopics = await d.topics.toArray(), mainIds = new Set(allTopics.filter(t => !t.parentId).map(t => t.id));
+  const topics = allTopics.filter(t => t.dirty).sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId));
+  if (topics.length) {
+    await remote.upsertTopics(topics.map(t => ({ id: t.id, name: t.name, created_at: iso(t.createdAt), parent_id: t.parentId && mainIds.has(t.parentId) ? t.parentId : null, color: t.color ?? null })));
+    for (const t of topics) await d.topics.where("id").equals(t.id).filter(x => x.name === t.name && (x.parentId ?? null) === (t.parentId ?? null) && x.color === t.color).modify({ dirty: undefined });
+  }
 
   // 3. Upload waiting notes, oldest first.
   const waiting = await d.notes.where("status").equals("local").sortBy("createdAt");
@@ -137,9 +144,16 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
 
   // 4. Bring down what the server has and this phone doesn't (a new phone, a reinstall, another address).
   const gone = new Set((await d.deletions.toCollection().primaryKeys()) as string[]);
-  const haveTopics = new Set((await d.topics.toCollection().primaryKeys()) as string[]);
-  const newTopics = (await remote.listTopics()).filter(t => !haveTopics.has(t.id) && !gone.has(t.id));
-  if (newTopics.length) await d.topics.bulkAdd(newTopics.map(t => ({ id: t.id, name: t.name, createdAt: Date.parse(t.created_at), ...(t.parent_id ? { parentId: t.parent_id } : {}), ...(t.color ? { color: t.color } : {}) })));
+  // Topics: add ones this phone hasn't got, and take the server's name, colour and place for ones it has but hasn't
+  // changed itself (they were renamed, moved or recoloured on another phone).
+  const mine = new Map((await d.topics.toArray()).map(t => [t.id, t]));
+  for (const r of await remote.listTopics()) {
+    if (gone.has(r.id)) continue;
+    const t = mine.get(r.id), fresh = { name: r.name, parentId: r.parent_id || undefined, color: softer(r.color) || undefined };
+    if (!t) await d.topics.add({ id: r.id, createdAt: Date.parse(r.created_at), ...fresh });
+    else if (!t.dirty && (t.name !== fresh.name || (t.parentId || undefined) !== fresh.parentId || t.color !== fresh.color))
+      await d.topics.update(r.id, fresh);
+  }
   const have = new Set((await d.notes.toCollection().primaryKeys()) as string[]);
   const serverNotes = await remote.listNotes();
   const missing = serverNotes.filter(r => !have.has(r.id) && !gone.has(r.id));

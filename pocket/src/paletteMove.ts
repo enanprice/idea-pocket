@@ -1,0 +1,4 @@
+// December 2026: the topic colours were softened to suit the quieter, bookish look. Topics already saved on a phone
+// (or on the server) carry the old, brighter colours; this maps each one, and its lighter subtopic shade, to its new one.
+const OLD_TO_NEW: Record<string, string> = {"#5fd39a":"#7fbf98","#97e2bd":"#acd5bc","#b48cff":"#a993d6","#ceb4ff":"#c7b9e4","#ff7a59":"#d98a6c","#ffa993":"#e6b39f","#4cc3ff":"#7fb2d0","#8bd8ff":"#accde0","#ff5c8a":"#cf8297","#ff95b3":"#e0aebb","#f2c94c":"#d4b264","#f7dc8b":"#e3cd9a","#7be0d6":"#86c2b8","#a9ebe4":"#b0d7d1","#e59cff":"#c49ac9","#eebfff":"#d9bddc","#7d9bff":"#8b9fd4","#abbeff":"#b4c1e3","#ffa94d":"#d6a066","#ffc78b":"#e4c19c","#d8c3a5":"#c8b79c","#e6d8c5":"#dbd0bf","#9fb3c8":"#9aa8b6","#c1cedb":"#bdc6d0"};
+export const softer = (c?: string | null): string | undefined => (c ? OLD_TO_NEW[c.toLowerCase()] || c : undefined);

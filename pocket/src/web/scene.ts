@@ -38,7 +38,7 @@ type Fader = { mat: THREE.Material & { opacity: number }; op: number; target: nu
 
 const BG = 0x05070a;
 const OVERVIEW = { height: 1.1 }; // how far above the web the overview camera sits (1 = 45°); more on tall screens, see lift()
-const FLOAT_COLOR = new THREE.Color("#9fb0a8");
+const FLOAT_COLOR = new THREE.Color("#9a9482");
 const WHITE = new THREE.Color("#ffffff");
 const AMBER = new THREE.Color("#f4b860");
 

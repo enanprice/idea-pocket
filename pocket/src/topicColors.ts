@@ -10,11 +10,11 @@ import { colourTopics } from "./cloud";
 import { RemoteError } from "./sync";
 
 export const PALETTE: Record<string, string> = {
-  mint: "#5fd39a", violet: "#b48cff", coral: "#ff7a59", sky: "#4cc3ff", rose: "#ff5c8a", gold: "#f2c94c",
-  teal: "#7be0d6", orchid: "#e59cff", blue: "#7d9bff", amber: "#ffa94d", sand: "#d8c3a5", slate: "#9fb3c8"
+  mint: "#7fbf98", violet: "#a993d6", coral: "#d98a6c", sky: "#7fb2d0", rose: "#cf8297", gold: "#d4b264",
+  teal: "#86c2b8", orchid: "#c49ac9", blue: "#8b9fd4", amber: "#d6a066", sand: "#c8b79c", slate: "#9aa8b6"
 };
 const ORDER = ["mint", "violet", "coral", "sky", "rose", "gold", "teal", "orchid", "blue", "amber", "sand", "slate"];
-export const FLOATING = "#9fb0a8"; // ideas with no topic
+export const FLOATING = "#9a9482"; // ideas with no topic
 
 // Mix a colour towards white (for subtopics).
 export function lighten(hex: string, by = 0.35): string {

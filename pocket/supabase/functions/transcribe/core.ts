@@ -188,8 +188,8 @@ async function testPush(deps: Deps): Promise<Reply> {
 // Topic colours. The AI picks from these by name, so every colour stays readable on the dark background.
 // (The app has the same list in src/topicColors.ts; a test checks they match.)
 export const PALETTE: Record<string, string> = {
-  mint: "#5fd39a", violet: "#b48cff", coral: "#ff7a59", sky: "#4cc3ff", rose: "#ff5c8a", gold: "#f2c94c",
-  teal: "#7be0d6", orchid: "#e59cff", blue: "#7d9bff", amber: "#ffa94d", sand: "#d8c3a5", slate: "#9fb3c8"
+  mint: "#7fbf98", violet: "#a993d6", coral: "#d98a6c", sky: "#7fb2d0", rose: "#cf8297", gold: "#d4b264",
+  teal: "#86c2b8", orchid: "#c49ac9", blue: "#8b9fd4", amber: "#d6a066", sand: "#c8b79c", slate: "#9aa8b6"
 };
 export const MAX_TOPICS = 40;
 async function colours(raw: unknown, deps: Deps): Promise<Reply> {

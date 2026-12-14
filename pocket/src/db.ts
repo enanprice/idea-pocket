@@ -8,6 +8,7 @@
 //            these get stitched back into a note the next time Twiceover opens.
 //  - deletions: notes (and topics) you deleted that the server still has. Sync deletes them there too, then forgets them.
 //  - research: "Dig deeper" reports, one per idea or link, kept on this phone.
+import { softer } from "./paletteMove";
 import Dexie, { type EntityTable } from "dexie";
 import { wordsTitle } from "./speech";
 
@@ -50,7 +51,8 @@ export type Decision = "do" | "park" | "kill";
 export type Audio = { id: string; blob: Blob };
 // A topic can sit under one other topic (a subtopic). Only one level deep, so the Library and the web stay readable.
 // color: picked by you, or by the AI from what the topic is about (Settings); unset = the next colour in the palette.
-export type Topic = { id: string; name: string; createdAt: number; parentId?: string | null; color?: string; colorBy?: "you" | "ai" | "guess" };
+// dirty: changed on this phone since the server last had it (new, renamed, moved or recoloured), so the next sync sends it.
+export type Topic = { id: string; name: string; createdAt: number; parentId?: string | null; color?: string; colorBy?: "you" | "ai" | "guess"; dirty?: 1 };
 export type Deletion = { id: string; remotePath?: string; kind?: "topic" };
 // "Dig deeper": what the AI found when it researched an idea (or the link between two). See src/research.ts.
 export type ResearchRow = { id: string; at: number; report: unknown };
@@ -80,6 +82,9 @@ export class PocketDB extends Dexie {
     this.version(2).stores({ deletions: "id" }); // step 2: remember deletions until the server has them
     this.version(3).stores({ vectors: "id", links: "key, a, b" }); // step 6: spotting repeats
     this.version(4).stores({ research: "id" }); // "Dig deeper" reports
+    // Topics now only upload when they've changed (see sync.ts). Send every topic once so the server is up to date,
+    // and move the old bright colours to the softer set.
+    this.version(5).stores({}).upgrade(tx => tx.table("topics").toCollection().modify((t: Topic) => { t.dirty = 1; if (t.color) t.color = softer(t.color) }));
   }
 }
 
@@ -140,7 +145,7 @@ export async function addTopic(d: PocketDB, name: string, parentId: string | nul
   const under = parent ? (parent.parentId || parent.id) : null; // a subtopic of a subtopic goes under the main topic
   const existing = all.find(t => t.name.toLowerCase() === clean.toLowerCase() && (t.parentId || null) === under);
   if (existing) return existing;
-  const t: Topic = { id: newId(), name: clean, createdAt: Date.now(), ...(under ? { parentId: under } : {}) };
+  const t: Topic = { id: newId(), name: clean, createdAt: Date.now(), ...(under ? { parentId: under } : {}), dirty: 1 };
   await d.topics.add(t);
   return t;
 }
@@ -155,7 +160,7 @@ export async function editTopic(d: PocketDB, id: string, patch: { name?: string;
     const parent = p.parentId ? all.find(x => x.id === p.parentId) : undefined;
     if (!parent || parent.id === id || parent.parentId || all.some(x => x.parentId === id)) p.parentId = null;
   }
-  await d.topics.update(id, p);
+  await d.topics.update(id, { ...p, dirty: 1 });
 }
 
 // Delete a topic. Its ideas move up into its main topic if it was a subtopic, otherwise they float free (no topic).
@@ -165,7 +170,7 @@ export async function deleteTopic(d: PocketDB, id: string) {
   const notes = await d.notes.where("topicId").equals(id).toArray();
   for (const n of notes) await editNote(d, n.id, { topicId: home });
   await d.transaction("rw", d.topics, d.deletions, async () => {
-    await d.topics.where("id").anyOf((await d.topics.filter(t => t.parentId === id).primaryKeys()) as string[]).modify({ parentId: null });
+    await d.topics.where("id").anyOf((await d.topics.filter(t => t.parentId === id).primaryKeys()) as string[]).modify({ parentId: null, dirty: 1 });
     await d.topics.delete(id);
     await d.deletions.put({ id, kind: "topic" });
   });
