@@ -36,6 +36,7 @@ export type Deps = {
   mySubs(): Promise<Sub[]>;                                // phones you've turned reminders on for
   sendPush(sub: Sub, p: Payload): Promise<"ok" | "gone">;
   dropSub(endpoint: string): Promise<void>;
+  deleteAccount(): Promise<void>;                          // your recordings, then your account (every table empties with it)
 };
 
 export type Reply = { status: number; body: Record<string, unknown> };
@@ -80,6 +81,11 @@ export async function handle(body: unknown, deps: Deps): Promise<Reply> {
     catch (e) { return { status: 502, body: { error: "Couldn't set up notifications: " + safeMessage(e) } } }
   }
   if (b.action === "testpush") return testPush(deps);
+  if (b.action === "delete-account") {
+    if ((b as { confirm?: unknown }).confirm !== "delete") return { status: 400, body: { error: "Not confirmed." } }; // never by accident
+    try { await deps.deleteAccount(); return { status: 200, body: { deleted: true } } }
+    catch (e) { return { status: 502, body: { error: "Couldn't delete everything: " + safeMessage(e) + ". Try again." } } }
+  }
   if (b.action === "colours") return deps.features.claude ? colours((b as { topics?: unknown }).topics, deps) : { ...OFF.claude };
   const id = b.id;
   if (typeof id !== "string" || !id || id.length > 100) return { status: 400, body: { error: "Which note? (missing id)" } };

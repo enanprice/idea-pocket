@@ -51,6 +51,7 @@ select.field, .rec-topic select, .sheet-topic select, .remind-hour select { min-
 .field.code { letter-spacing: .3em; font-size: 24px; font-variant-numeric: tabular-nums; }
 .btn { min-height: 44px; padding: 0 18px; border-radius: var(--radius); border: 1px solid var(--line2); background: none; font-size: 17px; }
 .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.linkish.danger { color: var(--red); text-decoration-color: #d0684f66; }
 .btn.danger { justify-self: start; border-color: #d0684f55; color: var(--red); }
 .btn:disabled { opacity: .45; }
 .small-btn { min-height: 38px; padding: 0 14px; font-size: 16px; }

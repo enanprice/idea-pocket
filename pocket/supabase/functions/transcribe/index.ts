@@ -331,7 +331,19 @@ Deno.serve(async req => {
       async pushPublicKey() { return webpush.exportApplicationServerKey((await getPushServer()).vapidKeys) },
       async mySubs() { const { data, error } = await user.from("push_subs").select("endpoint,user_id,p256dh,auth,hour,tz,last_sent"); if (error) throw error; return data || [] },
       sendPush,
-      async dropSub(endpoint) { await user.from("push_subs").delete().eq("endpoint", endpoint) }
+      async dropSub(endpoint) { await user.from("push_subs").delete().eq("endpoint", endpoint) },
+      async deleteAccount() {
+        // Recordings first: they aren't removed with the account. Deleting the account then empties every table (on delete cascade).
+        for (let i = 0; i < 100; i++) { // 1000 a round; the cap only stops a runaway loop
+          const { data, error } = await admin.storage.from("audio").list(userId!, { limit: 1000 });
+          if (error) throw error;
+          if (!data?.length) break;
+          const { error: e2 } = await admin.storage.from("audio").remove(data.map(f => `${userId}/${f.name}`));
+          if (e2) throw e2;
+        }
+        const { error } = await admin.auth.admin.deleteUser(userId!);
+        if (error) throw error;
+      }
     };
     const out = await handle(body, deps);
     if (out.status >= 500) console.error("transcribe failed", out.status, out.body.error); // the reason only, never the words

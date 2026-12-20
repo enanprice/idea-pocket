@@ -22,7 +22,12 @@ let topicCols: boolean | undefined;  // subtopics and colours (schema.sql run ag
 
 export function supabaseRemote(sb: SupabaseClient): Remote {
   return {
-    async uploadAudio(path, blob, mime) { must(await sb.storage.from("audio").upload(path, blob, { contentType: mime, upsert: true })) },
+    async uploadAudio(path, blob, mime) {
+      const r = await sb.storage.from("audio").upload(path, blob, { contentType: mime, upsert: true });
+      // The upload rules (schema.sql) refuse once you've 100 MB backed up. Your own folder is the only other rule, and the app always uses it.
+      if (r.error && /row-level security/i.test(r.error.message)) throw new Error("Your backup space is full (100 MB). New ideas stay safe on this phone");
+      must(r);
+    },
     async upsertNotes(rows) {
       if (step5Cols !== false) {
         const r = await sb.from("notes").upsert(rows);
@@ -96,6 +101,12 @@ export async function verifyCode(email: string, code: string) {
   must(await supabase.auth.verifyOtp({ email: email.trim(), token: code.replace(/\s/g, ""), type: "email" }));
 }
 export async function signOut() { await supabase?.auth.signOut() }
+// Deletes your account and everything on the server. The caller then clears this phone.
+export async function deleteAccount() {
+  if (!supabase) throw new Error("Cloud backup isn't set up yet.");
+  await callFunction(supabase, { action: "delete-account", confirm: "delete" });
+  await supabase.auth.signOut({ scope: "local" }); // the account is gone, so there's no server session left to end
+}
 
 // Download a recording that came from the server (for notes this phone didn't record itself).
 export async function downloadAudio(path: string): Promise<Blob> {

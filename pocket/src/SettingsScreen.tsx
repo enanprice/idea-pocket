@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db";
-import { sendCode, signOut, verifyCode } from "./cloud";
+import { deleteAccount, sendCode, signOut, verifyCode } from "./cloud";
 import { requestSync, useSyncState } from "./syncManager";
 import { runOldImport } from "./importOld";
 import { ECHO_EVENT } from "./Echo";
@@ -57,6 +57,7 @@ export default function SettingsScreen() {
           </div>
           {!navigator.onLine && <p className="muted small">No signal. Twiceover will sync when it's back.</p>}
           <button className="linkish" onClick={() => { if (confirm("Sign out? Your ideas stay on this phone, but new ones won't back up until you sign in again.")) signOut() }}>Sign out</button>
+          <DeleteAccount />
         </>)}
       </div>
 
@@ -73,15 +74,7 @@ export default function SettingsScreen() {
       <div className="card">
         <h2>Privacy</h2>
         <p className="muted">Only your account can read your ideas. AI keys never go in the app, and the server doesn't log what you said.</p>
-        <details className="more">
-        <summary>In full</summary>
-        <p className="muted">Your recordings and notes are stored on this phone and, once you sign in, on Twiceover's server (run on Supabase). Only your account can read them. AI keys never go in the app.</p>
-        <p className="muted">Writing out on the phone uses the phone's own speech recognition. On iPhone that's Apple's dictation, which may send the sound to Apple to turn it into words. You can switch it off under Writing out.</p>
-        <p className="muted">When AI writing-out is switched on, Twiceover's server sends the recording to OpenAI and the written-out words to Anthropic (Claude) for a title. Neither uses data sent through its API to train its models by default; each may keep it for a limited time for safety checks. Twiceover's server doesn't log what you said. There's a daily cap (30 transcriptions, 50 AI calls) so nothing can run up a bill.</p>
-        <p className="muted">Repeats are spotted on this phone. When AI is switched on, the server also sends each idea's title and words to OpenAI once, to spot repeats in different words, and gets back a list of numbers describing its meaning (a fingerprint). The fingerprints are kept only on this phone; the comparing happens here too.</p>
-        <p className="muted">“Dig deeper” only runs when you tap it. Twiceover's server sends that idea's words (and anything you added to it) to Anthropic, whose model searches the web and reads the pages it finds; the report is saved on this phone. Up to 5 a day.</p>
-        <p className="muted">With reminders on, Twiceover's server looks at your ideas' titles and verdicts once a day to write the nudge. The notification passes through Apple's (or Google's) push service encrypted, so they can't read it.</p>
-        </details>
+        <a className="demo-link" href={import.meta.env.BASE_URL + "privacy.html"}>Privacy in full</a>
       </div>
 
       <OldAppCard />
@@ -90,9 +83,26 @@ export default function SettingsScreen() {
         <h2>More</h2>
         <a className="demo-link" href={import.meta.env.BASE_URL + "web-demo.html"}>Cosmic Web demo</a>
         <a className="demo-link" href={import.meta.env.BASE_URL + "old/"}>The old Idea Pocket</a>
+        <a className="demo-link" href="https://github.com/enanprice/idea-pocket/issues/new">Report a problem</a>
       </div>
     </section>
   );
+}
+
+// Everything goes: the account, every idea and recording on the server, and everything on this phone.
+function DeleteAccount() {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const go = async () => {
+    if (!confirm("Delete your account? Every idea, recording and topic goes, from the server and from this phone. Save a copy first if you want one (On this phone). This can't be undone.")) return;
+    if (!confirm("Last check: delete everything for good?")) return;
+    setBusy(true); setErr("");
+    try { await deleteAccount(); await db.delete(); localStorage.clear(); location.reload() }
+    catch (e) { setErr((e as Error)?.message || String(e)); setBusy(false) }
+  };
+  return (<>
+    <button className="linkish danger" onClick={go} disabled={busy}>{busy ? "Deleting…" : "Delete account"}</button>
+    {err && <p className="warn-box">{err}</p>}
+  </>);
 }
 
 function SignIn() {

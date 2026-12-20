@@ -39,7 +39,18 @@ drop policy if exists "own audio add" on storage.objects;
 drop policy if exists "own audio change" on storage.objects;
 drop policy if exists "own audio delete" on storage.objects;
 create policy "own audio read" on storage.objects for select to authenticated using (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text);
-create policy "own audio add" on storage.objects for insert to authenticated with check (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text);
+-- Backup space: 100 MB of recordings per person (roughly 10 hours), so a few people can't fill the free plan's 1 GB.
+-- One recording can't be over 8 MB (3 minutes is 1 to 3 MB). A full person's new ideas wait on their phone, nothing is lost.
+update storage.buckets set file_size_limit = 8000000 where id = 'audio';
+-- Only ever your own total: it has no say over whose folder it adds up.
+create or replace function public.audio_used() returns bigint
+language sql stable security definer set search_path = '' as $$
+  select coalesce(sum((metadata->>'size')::bigint), 0) from storage.objects
+  where bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text;
+$$;
+revoke all on function public.audio_used() from public, anon;
+grant execute on function public.audio_used() to authenticated;
+create policy "own audio add" on storage.objects for insert to authenticated with check (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text and public.audio_used() < 100000000);
 create policy "own audio change" on storage.objects for update to authenticated using (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "own audio delete" on storage.objects for delete to authenticated using (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text);
 

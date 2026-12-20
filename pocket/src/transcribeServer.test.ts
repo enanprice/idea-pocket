@@ -36,6 +36,7 @@ function deps(p: Partial<Deps> = {}) {
     mySubs: async () => [],
     sendPush: vi.fn(async () => "ok" as const),
     dropSub: vi.fn(async () => {}),
+    deleteAccount: vi.fn(async () => {}),
     research: vi.fn(async () => REPORT),
     pickColours: vi.fn(async (ts: { id: string }[]) => ts.map((t, i) => ({ id: t.id, colour: i ? "violet" : "gold", why: i ? "violet for music" : "gold for money" }))),
     ...p
@@ -268,5 +269,16 @@ describe("the app and the server share one palette", () => {
   it("has the same colours in both places", async () => {
     const app = await import("./topicColors");
     expect(app.PALETTE).toEqual(PALETTE);
+  });
+});
+
+describe("deleting your account", () => {
+  it("only deletes when confirmed, and says so when it couldn't", async () => {
+    const d = deps();
+    expect((await handle({ action: "delete-account" }, d)).status).toBe(400);
+    expect(d.deleteAccount).not.toHaveBeenCalled();
+    expect(await handle({ action: "delete-account", confirm: "delete" }, d)).toEqual({ status: 200, body: { deleted: true } });
+    expect((await handle({ action: "delete-account", confirm: "delete" }, deps({ deleteAccount: async () => { throw new Error("storage down") } }))).status).toBe(502);
+    expect((await handle({ action: "delete-account", confirm: "delete" }, deps({ userId: null }))).status).toBe(401);
   });
 });
