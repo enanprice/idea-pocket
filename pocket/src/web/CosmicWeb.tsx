@@ -13,6 +13,7 @@ export type DigTarget = { title: string; sub?: string; runKey: string; load: () 
 type Props = {
   data: WebData;
   dig?: (ideaIds: string[]) => DigTarget;  // research one idea, or two linked ones together
+  active?: boolean; // false while its tab is hidden in the app
   onOpen?: (ideaId: string) => void;       // "Open in Library" (the app only)
   notifyAfterMs?: number;
 };
@@ -23,7 +24,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 const day = (t?: number) => (t ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }) : "");
 const len = (ms?: number) => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, "0")}` : "written");
 
-export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: Props) {
+export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, active = true }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLElement>(null);
   const scene = useRef<CosmicScene | null>(null);
@@ -51,6 +52,7 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000 }: P
     if (top.current) s.setTop(top.current.offsetHeight);
     return () => { s.dispose(); scene.current = null };
   }, [data]);
+  useEffect(() => { if (scene.current) scene.current.paused = !active }, [active, data]); // hidden tab: stop drawing
   useEffect(() => {
     const el = top.current; if (!el) return;
     const ro = new ResizeObserver(() => scene.current?.setTop(el.offsetHeight)); ro.observe(el);

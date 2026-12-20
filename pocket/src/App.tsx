@@ -1,12 +1,13 @@
 // The app shell: five screens and a bottom bar. No router, just a remembered tab.
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useState } from "react";
 import RecordScreen from "./RecordScreen";
 import SettingsScreen from "./SettingsScreen";
-import LibraryScreen from "./LibraryScreen";
+import LibraryScreenRaw from "./LibraryScreen";
+const LibraryScreen = memo(LibraryScreenRaw); // kept built while hidden: only its own data redraws it, not tab taps
 import ReviewScreen from "./ReviewScreen";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, isDue } from "./db";
-import { useEchoes } from "./Echo";
+import { EchoesProvider, useLiveEchoes } from "./Echo";
 import { compareLocally, oncePerEcho } from "./recurrence";
 import { runOldImport } from "./importOld";
 import { useAutoColours } from "./topicColors";
@@ -40,11 +41,15 @@ export default function App() {
   // How many ideas are waiting for a verdict (shown on the Review tab). Re-checked each minute for parked ones coming back.
   const [minute, setMinute] = useState(0);
   useEffect(() => { const t = setInterval(() => setMinute(m => m + 1), 60e3); return () => clearInterval(t) }, []);
-  const echoes = useEchoes();
+  const echoes = useLiveEchoes();
   const dueNotes = useLiveQuery(() => db.notes.filter(n => isDue(n)).toArray(), [minute], []);
   const due = oncePerEcho(dueNotes, echoes).length; // an idea said three times counts once
   useAutoColours(useLiveQuery(() => db.topics.toArray(), [])); // "Colour topics by meaning", for topics made since
   useEffect(() => { localStorage.setItem("pocket-tab", tab) }, [tab]);
+  const [seen, setSeen] = useState(() => new Set<Tab>([tab]));
+  if (!seen.has(tab)) setSeen(new Set(seen).add(tab));
+  // Build the Library out of sight soon after opening, so its first visit is as quick as the rest.
+  useEffect(() => { const t = setTimeout(() => setSeen(s => s.has("library") ? s : new Set(s).add("library")), 2000); return () => clearTimeout(t) }, []);
   // First time this version opens: bring across notes from the old Idea Pocket, if this phone has any.
   useEffect(() => { if (!localStorage.getItem("pocket-old-import")) runOldImport().catch(() => {}) }, []);
   useEffect(() => { compareLocally(db).catch(() => {}) }, []); // free repeat-spotting for anything not compared yet
@@ -55,18 +60,20 @@ export default function App() {
   }, []);
 
   return (
+    <EchoesProvider value={echoes}>
     <div className="app">
-      {tab === "web" && (
-        <div className="web-tab">
+      {/* The web and the Library stay built once opened (just hidden), so going back to them is instant. */}
+      {seen.has("web") && (
+        <div className="web-tab" hidden={tab !== "web"}>
           <Suspense fallback={<p className="web-loading">Opening your web…</p>}>
-            <RealWeb />
+            <RealWeb active={tab === "web"} />
           </Suspense>
         </div>
       )}
       <main className="screen" hidden={tab === "web"}>
         {!online && <p className="offline">No signal. Everything still works on this phone.</p>}
         {tab === "record" && <RecordScreen />}
-        {tab === "library" && <LibraryScreen />}
+        {seen.has("library") && <div hidden={tab !== "library"}><LibraryScreen /></div>}
         {tab === "review" && <ReviewScreen />}
         {tab === "settings" && <SettingsScreen />}
       </main>
@@ -80,5 +87,6 @@ export default function App() {
         ))}
       </nav>
     </div>
+    </EchoesProvider>
   );
 }

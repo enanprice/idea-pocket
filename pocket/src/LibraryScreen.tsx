@@ -1,7 +1,7 @@
 // The Library: every idea, kept on the phone and searchable with no signal.
 // Two ways to look: by topic (folders that open, with subtopics inside, and ideas that expand to show what you added later),
 // or by date. Typing in search shows matches from everywhere.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, deleteNote, deleteTopic, displayTitle, editNote, editTopic, isIdea, topicPath, type Note, type Topic, isResting } from "./db";
 import { highlight, search, terms } from "./search";
@@ -19,22 +19,26 @@ import { FLOATING, PALETTE, topicColours } from "./topicColors";
 const PAGE = 100;
 const clock = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
 const dayKey = (t: number) => new Date(t).toDateString();
+// Made once: toLocaleDateString builds a new formatter on every call, which made long lists slow to open.
+const F = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, o);
+const WEEKDAY = F({ weekday: "long" }), DAY = F({ day: "numeric", month: "short" }), DAY_YEAR = F({ day: "numeric", month: "short", year: "numeric" }), TIME = F({ hour: "numeric", minute: "2-digit" });
 function dayLabel(t: number) {
   const d = new Date(t), now = new Date();
   const days = Math.round((new Date(now.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86400e3);
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
-  if (days < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+  if (days < 7) return WEEKDAY.format(d);
+  return (d.getFullYear() !== now.getFullYear() ? DAY_YEAR : DAY).format(d);
 }
-const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const time = (t: number) => TIME.format(t);
 const FLOAT = "_float";
 
 type View = "topics" | "recent";
 type Ctx = { colours: Map<string, string>; topics: Topic[]; addOns: Map<string, number>; echoes: Map<string, Note[]>; ts: string[]; open: (id: string) => void };
 
 export default function LibraryScreen() {
-  const all = useLiveQuery(() => db.notes.orderBy("createdAt").reverse().toArray(), [], undefined);
+  // Deferred: the Library stays built in the background, and redrawing hundreds of ideas there must never hold up a tap.
+  const all = useDeferredValue(useLiveQuery(() => db.notes.orderBy("createdAt").reverse().toArray(), [], undefined));
   const echoes = useEchoes();
   // Add-ons aren't ideas of their own: hide them, count them, and let search find an idea by what you added.
   const { notes, addOnText, addOns } = useMemo(() => {
@@ -65,7 +69,10 @@ export default function LibraryScreen() {
   const close = () => { if (history.state?.pocketNote) history.back(); else setOpenId(null) };
   useEffect(() => { const onPop = () => setOpenId(history.state?.pocketNote ?? null); addEventListener("popstate", onPop); return () => removeEventListener("popstate", onPop) }, []);
   // Sent here from the web's "Open in Library".
-  useEffect(() => { const id = sessionStorage.getItem("pocket-open-note"); if (id) { sessionStorage.removeItem("pocket-open-note"); open(id) } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const check = () => { const id = sessionStorage.getItem("pocket-open-note"); if (id) { sessionStorage.removeItem("pocket-open-note"); open(id) } };
+    check(); addEventListener("pocket-tab", check); return () => removeEventListener("pocket-tab", check); // the Library may already be built
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const openNote = notes?.find(n => n.id === openId);
   useEffect(() => { if (openId && notes && !openNote) close() }, [openId, notes, openNote]); // eslint-disable-line react-hooks/exhaustive-deps
 

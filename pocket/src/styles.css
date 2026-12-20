@@ -11,6 +11,9 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); }
+/* A tap shows straight away: pressed things dim for a moment (iPhone's own grey flash is switched off above). */
+button:not(:disabled):active, a:active, summary:active { opacity: .55; transition: none; }
+button, a, summary { transition: opacity .15s; touch-action: manipulation; }
 body { font: 18px/1.45 var(--serif); -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; font-variant-numeric: lining-nums; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -189,7 +192,7 @@ mark { background: #d9aa4e33; color: inherit; padding: 0 1px; }
 .tree-none { margin: 0; padding: 8px 0; color: var(--faint); font-size: 15px; font-style: italic; list-style: none; }
 
 /* one idea in a list: a line of type with a rule under it */
-.idea { border-bottom: 1px solid var(--line); }
+.idea { border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 72px; } /* rows off screen are skipped until you scroll to them */
 .idea:last-child { border-bottom: 0; }
 .idea-row { display: flex; align-items: stretch; }
 .idea-main { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 10px 4px 10px 0; min-height: 54px; border: 0; background: none; text-align: left; }

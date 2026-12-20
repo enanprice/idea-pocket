@@ -87,6 +87,7 @@ export class CosmicScene {
   private last = performance.now();
   private w = 1; private h = 1;
   private ro: ResizeObserver;
+  paused = false; // the tab is hidden: draw nothing
   private extent = 90; // how far the web reaches from the middle, so the overview fits it on screen
   private inset = 0;   // how much of the bottom of the screen a popup is covering
   private top = 112;   // the strip at the top taken by search and the view buttons
@@ -395,7 +396,7 @@ export class CosmicScene {
   // ---------- every frame ----------
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
-    if (document.hidden) return;
+    if (document.hidden || this.paused) return;
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     const k = 1 - Math.exp(-dt * 7), time = now / 1000;
     if (this.fly) {

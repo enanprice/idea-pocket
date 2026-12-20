@@ -1,7 +1,7 @@
 // Step 6 on screen: "echoes", ideas you've said more than once.
 // Looks and sounds different from the rest of Twiceover on purpose: warm amber, a serif voice, a ring that ripples outward.
 // Everywhere else the app is plain and practical; here it's a friend saying "you've mentioned this before".
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, displayTitle, type Note } from "./db";
 import { echoGroups, echoLine, sameCutoff, separate } from "./recurrence";
@@ -9,7 +9,11 @@ import { echoGroups, echoLine, sameCutoff, separate } from "./recurrence";
 export const ECHO_EVENT = "pocket-echo-change"; // Settings fires this when you make echoes stricter or looser
 
 // Every echo group, live: idea id -> all the times you said it (oldest first). Empty while loading.
-export function useEchoes(): Map<string, Note[]> {
+// Worked out once for the whole app (App.tsx shares it), not once per screen: each run reads every idea.
+const Shared = createContext<Map<string, Note[]>>(new Map());
+export const EchoesProvider = Shared.Provider;
+export const useEchoes = () => useContext(Shared);
+export function useLiveEchoes(): Map<string, Note[]> {
   const [cut, setCut] = useState(sameCutoff);
   useEffect(() => { const f = () => setCut(sameCutoff()); window.addEventListener(ECHO_EVENT, f); return () => window.removeEventListener(ECHO_EVENT, f) }, []);
   return useLiveQuery(async () => echoGroups(await db.notes.toArray(), await db.links.toArray(), cut), [cut], new Map());

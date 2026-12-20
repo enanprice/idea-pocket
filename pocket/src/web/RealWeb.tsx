@@ -1,5 +1,5 @@
 // The Cosmic Web tab, drawn from your own ideas. Loaded only when you open the tab (the 3D part is big).
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, displayTitle, topicPath } from "../db";
 import { useEchoes } from "../Echo";
@@ -11,14 +11,18 @@ import { buildWeb } from "./fromNotes";
 
 export const OPEN_NOTE = "pocket-open-note"; // the Library opens this idea when it next shows
 
-export default function RealWeb() {
+export default function RealWeb({ active = true }: { active?: boolean }) {
   const echoes = useEchoes();
   const sync = useSyncState();
   const src = useLiveQuery(async () => ({ notes: await db.notes.toArray(), topics: await db.topics.toArray(), links: await db.links.toArray() }), []);
   const built = useMemo(() => (src ? buildWeb(src.notes, src.topics, src.links, echoes) : null), [src, echoes]);
   // Only hand the scene a new web when something it draws changed; otherwise every sync would reset the view.
   const sig = built ? JSON.stringify(built) : "";
-  const data = useMemo(() => built, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fresh = useMemo(() => built, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  // While the tab is hidden the scene keeps what it had: rebuilding it then would stutter the screen you're on.
+  const kept = useRef(fresh);
+  if (active || !kept.current) kept.current = fresh;
+  const data = kept.current;
   if (!data || !src) return <p className="web-loading">Opening your web…</p>;
 
   const dig = (ids: string[]): DigTarget => {
@@ -30,5 +34,5 @@ export default function RealWeb() {
     };
   };
   const open = (id: string) => { sessionStorage.setItem(OPEN_NOTE, id); dispatchEvent(new CustomEvent("pocket-tab", { detail: "library" })) };
-  return <CosmicWeb data={data} dig={dig} onOpen={open} />;
+  return <CosmicWeb data={data} dig={dig} onOpen={open} active={active} />;
 }
