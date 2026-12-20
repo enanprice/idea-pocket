@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiceover · Privacy</title>
+<style>
+  body { margin: 0; background: #100f0c; color: #e9e2d0; font: 18px/1.55 "EB Garamond", Garamond, Georgia, serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 40px 22px 80px; }
+  h1 { font-weight: 500; font-size: 30px; margin: 0 0 4px; }
+  h2 { font-size: 13px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: #9a9482; margin: 34px 0 8px; padding-top: 18px; border-top: 1px solid #2c2820; }
+  p, li { color: #d4ccb8; } ul { padding-left: 20px; }
+  a { color: #e9e2d0; text-underline-offset: 3px; }
+  .muted { color: #9a9482; font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy</h1>
+<p class="muted">Twiceover · last changed 20 December 2026</p>
+
+<p>Twiceover is a place to keep your ideas. They're yours: nobody else can read them, nothing is sold, and there are no ads or tracking.</p>
+
+<h2>What's kept</h2>
+<ul>
+  <li>Your recordings, what you said written out, titles, topics, verdicts and first steps.</li>
+  <li>Your email address, only to sign you in with a code. No password.</li>
+  <li>If you turn on reminders: your phone's notification address, and the hour you chose.</li>
+</ul>
+<p>Everything lives on your phone first. Once you sign in, a copy is backed up on Twiceover's server, which runs on Supabase. Only your account can read it. Each person gets up to 100 MB of backed-up recordings.</p>
+
+<h2>Who else sees it</h2>
+<ul>
+  <li><b>Apple.</b> Writing out on the phone uses Apple's dictation, which may send the sound to Apple to turn it into words. You can switch it off in Settings under Writing out.</li>
+  <li><b>OpenAI.</b> When AI writing-out is on, the server sends a recording to OpenAI to write it out. It also sends each idea's words once, to spot when you say the same idea in different words. What comes back (a list of numbers) is kept only on your phone.</li>
+  <li><b>Anthropic.</b> When AI is on, the server sends the written-out words to Anthropic (Claude) for a title, and for a first step when you ask for one. “Dig deeper” only runs when you tap it: it sends that idea's words to Anthropic, which searches the web. The report is kept on your phone.</li>
+  <li><b>Apple or Google push services</b> carry reminders, encrypted, so they can't read them. To write a reminder, the server looks at your ideas' titles and verdicts once a day.</li>
+</ul>
+<p>OpenAI and Anthropic don't use what's sent through their services to train their models by default. Each may keep it for a limited time for safety checks. Twiceover's server never logs what you said.</p>
+
+<h2>Your controls</h2>
+<ul>
+  <li><b>Save a copy:</b> Settings, On this phone. Every idea as a text file.</li>
+  <li><b>Delete one idea:</b> it goes from the server at the next sync.</li>
+  <li><b>Delete your account:</b> Settings, Backup. Your account, every recording and every idea go from the server straight away, and from that phone. Copies on your other phones stay until you delete the app there.</li>
+</ul>
+
+<h2>Questions</h2>
+<p>Ask on <a href="https://github.com/enanprice/idea-pocket/issues">Twiceover's GitHub page</a>. Anything you write there is public, so don't include your ideas or your email address.</p>
+
+<p><a href="./">Back to Twiceover</a></p>
+</main>
+</body>
+</html>
