@@ -15,7 +15,7 @@ srv.listen(0, async () => {
   await Promise.all(Array.from({ length: W }, async () => {
     const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });   // one browser each: pages in one browser share a single graphics process
     const p = await b.newPage({ viewport: { width: 1080, height: 1920 } }); p.on('console', m => m.type() !== 'warning' && console.log(m.text())); p.on('pageerror', e => { console.error('PAGE ERROR', e.message); process.exit(1); });
-    await p.goto(`http://localhost:${srv.address().port}/index.html${process.env.Q ? '?n=' + process.env.Q : ''}`); await p.waitForFunction('window.ready', null, { timeout: 120000 });
+    await p.goto(`http://localhost:${srv.address().port}/index.html?ep=${process.env.EP || '01'}${process.env.Q ? '&n=' + process.env.Q : ''}`); await p.waitForFunction('window.ready', null, { timeout: 120000 });
     for (let j; j = jobs.shift();) { const s = await p.evaluate(a => window.frame(...a), [j[0], j[1] === 'cover']); fs.writeFileSync(`${out}/${j[1]}.png.tmp`, Buffer.from(s.split(',')[1], 'base64')); fs.renameSync(`${out}/${j[1]}.png.tmp`, `${out}/${j[1]}.png`); if (++done % 20 === 0 || mode !== 'frames') console.log(j[1], done, ((Date.now() - t0) / done / 1000).toFixed(2) + 's/frame'); }
     await b.close();
   }));

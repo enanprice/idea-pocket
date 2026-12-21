@@ -20,7 +20,7 @@ Set up once: `npm ci`, and a `.venv` with kokoro-onnx, pyworld, faster-whisper, 
     node render.js frames 4        # every frame; delete build/frames first if anything changed
     ./finish.sh                    # video, cover, checks
 
-Another episode: copy `episodes/01`, change `number` and the words, and set `EP=02` for the Python and finish steps. `render.js` always opens episode 01 for now, and `film.js` and `sound.py` stage episode 1's scenes, so new scenes need new staging there.
+Another episode: copy `episodes/01`, change `number` and the words, and put `EP=02` in front of every command. `film.js` and `sound.py` stage episode 1's scenes, so new scenes need new staging there.
 
 ## Use your own voice
 
