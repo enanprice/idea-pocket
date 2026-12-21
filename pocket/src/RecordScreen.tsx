@@ -3,7 +3,7 @@
 import { Echo, useEchoes } from "./Echo";
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, deleteNote, recoverDrafts, saveRecording, topicPath, type Note } from "./db";
+import { addWritten, db, deleteNote, recoverDrafts, saveRecording, topicPath, type Note } from "./db";
 import TopicPicker from "./TopicPicker";
 import { MAX_MS, micErrorMessage, VoiceRecorder, WARN_MS } from "./recorder";
 import { LiveWords, phoneWordsOn, speechAvailable } from "./speech";
@@ -26,6 +26,8 @@ export default function RecordScreen() {
   const live = useRef<LiveWords | null>(null);
   const [heard, setHeard] = useState("");
   const finishing = useRef(false);
+  const [writing, setWriting] = useState(false); // typing instead of talking: for places where saying it out loud is awkward
+  const [text, setText] = useState("");
 
   const topics = useLiveQuery(() => db.topics.toArray(), [], []);
   const count = useLiveQuery(() => db.notes.filter(n => !n.replyTo).count(), [], 0); // ideas, not voice replies
@@ -64,6 +66,14 @@ export default function RecordScreen() {
     catch (e) { setError(micErrorMessage(e)); setPhase("idle"); await r.cancel().catch(() => {}) }
   };
 
+  const saveWritten = async () => {
+    if (!text.trim()) return;
+    const note = await addWritten(db, null, text);
+    setText(""); setWriting(false); setError(""); setRescued(0);
+    setSaved(note); setPicking({ note, heard: note.transcript || "" });
+    requestSync(); compareLocally(db).catch(() => {});
+  };
+
   const cancel = async () => { const r = rec.current; rec.current = null; live.current?.cancel(); live.current = null; setHeard(""); await r?.cancel(); setPhase("idle"); setLevel(0); setMs(0) };
 
   // iPhones cut the mic when you leave the app, so save what you've got the moment that happens.
@@ -80,7 +90,12 @@ export default function RecordScreen() {
 
   return (
     <section className="rec">
-      <div className="rec-main">
+      {writing ? (
+        <form className="rec-main rec-write" onSubmit={e => { e.preventDefault(); saveWritten() }}>
+          <textarea className="field" rows={5} autoFocus maxLength={4000} placeholder="Write your idea" aria-label="Write your idea" value={text} onChange={e => setText(e.target.value)} />
+          <div className="row"><button className="btn primary" disabled={!text.trim()}>Save</button><button type="button" className="linkish" onClick={() => { setWriting(false); setText("") }}>Cancel</button></div>
+        </form>
+      ) : <div className="rec-main">
         <button
           className={"rec-btn" + (recording ? " on" : "")}
           style={{ ["--lvl" as string]: level.toFixed(3) }}
@@ -95,7 +110,8 @@ export default function RecordScreen() {
         <p className={"rec-label" + (recording && ms >= WARN_MS ? " warn" : "")} aria-live="polite">{label}</p>
         {recording && live.current && <p className="rec-heard" aria-live="off">{heard ? heard.slice(-120) : "Listening…"}</p>}
         {recording && <button className="rec-cancel" onClick={cancel}>Cancel this one</button>}
-      </div>
+        {phase === "idle" && <button className="rec-cancel" onClick={() => { setSaved(null); setWriting(true) }}>or write it</button>}
+      </div>}
 
       <div className="rec-foot">
         {error && <p className="rec-error" role="alert">{error}</p>}
@@ -137,15 +153,15 @@ function SavedCard({ note, topic, onUndo, onMove }: { note: Note; topic: string;
     <div className="saved" role="status">
       {/* Once the server has written it out, the title takes the place of "Saved on this phone". */}
       <p className="saved-head"><span className="tick" aria-hidden="true">✓</span> {live?.title || "Saved on this phone"}</p>
-      <p className="saved-meta">{clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where} · back tomorrow</p>
+      <p className="saved-meta">{note.noAudio ? "written" : clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where} · back tomorrow</p>
       <div className="saved-row">
-        <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>
+        {!note.noAudio && <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>}
         <button className="undo" onClick={onUndo}>Undo</button>
       </div>
       {live && group && <Echo note={live} group={group} compact />}
       {(live?.status === "transcribed" || live?.transcript) && (
         <details className="said">
-          <summary>What you said</summary>
+          <summary>{note.noAudio ? "What you wrote" : "What you said"}</summary>
           <p>{live.transcript || "Nothing heard."}</p>
         </details>
       )}

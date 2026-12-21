@@ -195,10 +195,11 @@ export function topicPath(topics: Topic[], id: string | null): string {
   return parent ? `${parent.name} › ${t.name}` : t.name;
 }
 
-// An add-on you typed instead of saying: stored like a voice add-on with no recording, so it backs up the same way.
-export async function addWritten(d: PocketDB, parent: Note, text: string): Promise<Note> {
+// Typed instead of said: an add-on to `parent`, or with no parent a new idea of its own (it gets a topic next, like a recording).
+// Stored like a recording with no audio, so it backs up the same way.
+export async function addWritten(d: PocketDB, parent: Note | null, text: string): Promise<Note> {
   const clean = text.replace(/[ \t]+/g, " ").trim().slice(0, 4000);
-  const note: Note = { id: newId(), createdAt: Date.now(), durationMs: 0, mime: "text/plain", size: 0, topicId: parent.topicId, status: "local", noAudio: true, transcript: clean, replyTo: parent.id };
+  const note: Note = { id: newId(), createdAt: Date.now(), durationMs: 0, mime: "text/plain", size: 0, topicId: parent?.topicId ?? null, status: "local", noAudio: true, transcript: clean, ...(parent ? { replyTo: parent.id } : {}) };
   await d.notes.add(note);
   return note;
 }

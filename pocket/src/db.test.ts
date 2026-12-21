@@ -130,3 +130,13 @@ describe("updating the app", () => {
     await now.delete();
   });
 });
+
+describe("a typed idea", () => {
+  it("is an idea of its own with no topic yet, ready to back up like a recording", async () => {
+    const d = new PocketDB("typed-" + Math.random());
+    const n = await addWritten(d, null, "  Sell   spare veg by the gate  ");
+    expect(n).toMatchObject({ transcript: "Sell spare veg by the gate", topicId: null, status: "local", noAudio: true, mime: "text/plain" });
+    expect(n.replyTo).toBeUndefined();
+    await d.delete();
+  });
+});
