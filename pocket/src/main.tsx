@@ -7,7 +7,9 @@ import "./fonts.css";
 import "./styles.css";
 import { startSync } from "./syncManager";
 import { SafariGate } from "./OpenInSafari";
+import { countOpen } from "./countOpen";
 
 registerSW({ immediate: true });
 startSync(); // does nothing until cloud backup is set up
+countOpen();
 createRoot(document.getElementById("root")!).render(<StrictMode><SafariGate><App /></SafariGate></StrictMode>);
