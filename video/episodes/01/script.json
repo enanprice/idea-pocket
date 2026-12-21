@@ -1,7 +1,7 @@
 {
  "number": 1,
  "label": ["Clayton.", "Adult male.", "Nocturnal."],
- "hook": ["A man has an idea at 3am,", "narrated like a", "wildlife documentary"],
+ "hook": ["A man has an idea", "at 3am, narrated like", "a wildlife documentary"],
  "typed": "soup, but for the car",
  "notebook": [["3 March:", "soup, but for the car"], ["19 April:", "soup. car."], ["2 June:", "CAR SOUP"], ["Tonight:", "soup, but for the car"]],
  "cover": ["he's had this", "idea before"],

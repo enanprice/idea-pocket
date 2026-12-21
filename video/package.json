@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource/eb-garamond": "^5.3.1",
     "@fontsource/nunito": "^5.3.1",
+    "@fontsource/patrick-hand": "^5.3.1",
     "@fontsource/young-serif": "^5.3.1",
     "three": "^0.188.0"
   }
