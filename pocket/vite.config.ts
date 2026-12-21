@@ -29,7 +29,7 @@ export default defineConfig({
           { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       },
-      workbox: { globPatterns: ["**/*.{js,wasm,css,html}", "**/eb-garamond-latin-wght-*.woff2"], importScripts: ["push-sw.js"], navigateFallbackDenylist: [/\/api\//, /web-demo/, /\/old\//, /\/app\//], globIgnores: ["**/web-demo.html", "**/webDemo-*"] } // the 3D demo is not part of the offline app
+      workbox: { globPatterns: ["**/*.{js,wasm,css,html}", "**/EBGaramond-*.woff2"], importScripts: ["push-sw.js"], navigateFallbackDenylist: [/\/api\//, /web-demo/, /\/old\//, /\/app\//], globIgnores: ["**/web-demo.html", "**/webDemo-*"] } // the 3D demo is not part of the offline app
     })
   ]
 });

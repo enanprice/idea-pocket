@@ -3,8 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App";
-import "@fontsource-variable/eb-garamond";
-import "@fontsource-variable/eb-garamond/wght-italic.css";
+import "./fonts.css";
 import "./styles.css";
 import { startSync } from "./syncManager";
 

@@ -1,12 +1,12 @@
 /* "Dig deeper": reads like a short printed brief. Garamond, hairline rules, numbered sources, plain charts. */
 .dig { --green: #86c09a; --ink: #e9e2d0; --muted: #9a9482; --faint: #6f6a5d; --line: #2c2820; --line2: #403a2f; --spark: #d9aa4e;
-  --serif: "EB Garamond Variable", "EB Garamond", Garamond, "Times New Roman", serif;
+  --serif: "Twiceover Garamond", "EB Garamond", Garamond, Georgia, serif;
   position: fixed; inset: 0; z-index: 40; overflow-y: auto; overscroll-behavior: contain; color: var(--ink); background: #100f0c;
   font: 18px/1.5 var(--serif); animation: dig-in .22s ease both; }
 .dig button { font: inherit; color: inherit; cursor: pointer; }
 .dig-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: max(10px, env(safe-area-inset-top)) 22px 8px; background: #100f0cf2; border-bottom: 1px solid var(--line); }
 .dig-back { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 17px; }
-.dig-kicker { font-size: 12.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.dig-kicker { font-size: 17px; letter-spacing: .06em; text-transform: none; font-variant-caps: all-small-caps; color: var(--muted); }
 .dig-in { max-width: 640px; margin: 0 auto; padding: 14px 22px calc(40px + env(safe-area-inset-bottom)); }
 .dig-title { margin: 6px 0 4px; font-size: 34px; font-weight: 400; line-height: 1.12; }
 .dig-sub { margin: 0 0 18px; color: var(--muted); font-size: 16px; font-style: italic; }
@@ -29,7 +29,7 @@
 @keyframes dig-spin { to { transform: rotate(360deg) } }
 
 .dig-report section { padding: 18px 0 6px; border-top: 1px solid var(--line); }
-.dig-report h2 { margin: 0 0 10px; font-size: 12.5px; font-weight: 400; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.dig-report h2 { margin: 0 0 10px; font-size: 17px; font-weight: 400; letter-spacing: .06em; text-transform: none; font-variant-caps: all-small-caps; color: var(--muted); }
 .dig-summary { margin: 0 0 20px; font-size: 21px; line-height: 1.45; }
 .dig-demo { margin: 0 0 14px; color: var(--spark); font-size: 15px; font-style: italic; }
 .dig-found, .dig-risks, .dig-qs { margin: 0 0 10px; padding: 0; list-style: none; display: grid; gap: 10px; }
@@ -40,19 +40,19 @@
 .dig-card { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .dig-card:last-child { border-bottom: 0; }
 .dig-card b { font-weight: 400; font-size: 19px; }
-.dig-card p { margin: 2px 0 0; color: #c8c1ae; font-size: 16.5px; }
+.dig-card p { margin: 2px 0 0; color: #c8c1ae; font-size: 17px; }
 .dig-dirs { margin: 0 0 10px; padding: 0; list-style: none; counter-reset: d; display: grid; gap: 18px; }
 .dig-dirs li { counter-increment: d; position: relative; padding-left: 30px; }
 .dig-dirs li::before { content: counter(d, upper-roman) "."; position: absolute; left: 0; top: 1px; color: var(--muted); font-size: 16px; }
 .dig-dirs b { font-weight: 400; font-size: 20px; }
-.dig-dirs p { margin: 2px 0 0; color: #c8c1ae; font-size: 16.5px; }
+.dig-dirs p { margin: 2px 0 0; color: #c8c1ae; font-size: 17px; }
 .dig-step span, .dig-check span { color: var(--green); font-style: italic; }
 .dig-use { margin-top: 6px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 16px; text-decoration: underline 1px; text-underline-offset: 4px; }
 .dig-use:disabled { color: var(--green); text-decoration: none; }
 .dig-risks li { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .dig-risks li:last-child { border-bottom: 0; }
 .dig-risks p { margin: 0; }
-.dig-check { margin-top: 4px !important; color: #c8c1ae; font-size: 16.5px; }
+.dig-check { margin-top: 4px !important; color: #c8c1ae; font-size: 17px; }
 .dig-qs li { font-size: 19px; font-style: italic; line-height: 1.4; padding-left: 14px; border-left: 1px solid #d9aa4e88; }
 .dig-sources { margin: 0; padding-left: 24px; display: grid; gap: 6px; font-size: 16px; }
 .dig-sources a { color: var(--ink); text-decoration-color: #e9e2d055; text-underline-offset: 3px; }
@@ -64,17 +64,17 @@
 .chart { margin: 0 0 22px; }
 .chart-title { margin: 0 0 10px; font-size: 17px; }
 .chart-title span { color: var(--muted); font-style: italic; }
-.chart-note, .chart-change { margin: 8px 0 0; color: #c8c1ae; font-size: 15.5px; }
+.chart-note, .chart-change { margin: 8px 0 0; color: #c8c1ae; font-size: 16px; }
 .chart-change { color: var(--green); font-style: italic; }
 .chart-src { margin: 4px 0 0; color: var(--faint); font-size: 14px; font-style: italic; }
 .chart-src a { color: var(--faint); }
 .bars { display: grid; gap: 8px; }
-.bar-row { display: grid; grid-template-columns: minmax(70px, 34%) 1fr auto; align-items: center; gap: 10px; font-size: 15.5px; }
+.bar-row { display: grid; grid-template-columns: minmax(70px, 34%) 1fr auto; align-items: center; gap: 10px; font-size: 16px; }
 .bar-label { color: #c8c1ae; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-track { height: 7px; background: #e9e2d00d; }
 .bar { display: block; height: 100%; background: #b8b09a; }
 .bar.top { background: var(--spark); }
-.bar-value { font-variant-numeric: tabular-nums; min-width: 48px; text-align: right; }
+.bar-value { font-variant-numeric: lining-nums tabular-nums; min-width: 48px; text-align: right; }
 .line-chart { width: 100%; height: auto; display: block; overflow: visible; }
 .line-chart .grid { stroke: #e9e2d014; stroke-width: 1; }
 .line-chart .ln { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
