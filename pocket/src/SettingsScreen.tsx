@@ -83,7 +83,7 @@ export default function SettingsScreen() {
         <h2>More</h2>
         <a className="demo-link" href={import.meta.env.BASE_URL + "web-demo.html"}>Cosmic Web demo</a>
         <a className="demo-link" href={import.meta.env.BASE_URL + "old/"}>The old Idea Pocket</a>
-        <a className="demo-link" href="https://github.com/enanprice/idea-pocket/issues/new">Report a problem</a>
+        <a className="demo-link" href="mailto:twiceover.app@gmail.com?subject=Twiceover%20problem">Report a problem</a>
       </div>
     </section>
   );
