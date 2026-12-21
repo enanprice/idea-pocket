@@ -1,5 +1,6 @@
 """Narration -> build/voice/<id>.wav, build/words.json (word timings) and build/voice_track.wav (voice alone, real pauses).
 Voice and deliveries live in clayton.json, words in episodes/<EP>/script.json (EP=01 by default).
+Shouted lines use a take from outburst.py, saved as episodes/<EP>/takes/<id>.wav.
 Your own recording at episodes/<EP>/voice/<id>.wav (any rate) replaces that line, level matched and otherwise untouched."""
 import json, os, re, sys, warnings
 warnings.filterwarnings('ignore')
@@ -68,10 +69,12 @@ if __name__ == '__main__':
         own = f"{EP}/voice/{L['id']}.wav"; D = C['deliveries'][L['as']]
         if os.path.exists(own): x = trim(load(own))
         else:
-            if K is None:
+            if K is None and not D.get('take'):
                 from kokoro_onnx import Kokoro
                 K = Kokoro('models/kokoro.onnx', 'models/voices.bin')
-            x = K.create(L.get('say', L['text']), voice=C['voice'], speed=D['speed'], lang=C['lang'])[0].astype('f8')
+            if D.get('take'):                               # an angry take picked from outburst.py
+                x, r = sf.read(f"{EP}/takes/{L['id']}.wav"); x = x.astype('f8'); assert r == KR
+            else: x = K.create(L.get('say', L['text']), voice=C['voice'], speed=D['speed'], lang=C['lang'])[0].astype('f8')
             x = filt(trim(resample_poly(perform(x, D, L), 2, 1)), 70, 'high')
             if 'cut_before' in L: x = cut(x, L)
             x = compress(level(breathe(level(x), D.get('breath', 0))), .42)
