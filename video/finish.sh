@@ -10,5 +10,5 @@ ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,pix_f
 ffmpeg -hide_banner -i "$o" -af ebur128=peak=true -f null - 2>&1 | grep -A20 Summary | grep -E "I:|Peak:"
 # similarity to the first frame: the loop cut must differ no more than two ordinary neighbouring frames in a scene, bar the last word's caption
 s() { ffmpeg -hide_banner -i "build/frames/$1.png" -i "build/frames/$2.png" -lavfi "[0]crop=1080:900:0:500[a];[1]crop=1080:900:0:500[b];[a][b]ssim" -f null - 2>&1 | grep -o 'All:[0-9.]*'; }
-echo "last to first $(s "$(printf %04d $((n-1)))" 0000), ordinary neighbours $(s 0000 0001)"
+echo "last to first $(s "$(printf %04d $((n-1)))" 0000), ordinary neighbours $(s 0001 0002)"
 .venv/bin/python hear.py "$o"
