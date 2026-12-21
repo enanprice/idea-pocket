@@ -1,0 +1,21 @@
+{
+  "name": "Clayton",
+  "narrator": {
+    "engine": "Kokoro v1.0 (kokoro-onnx, model-files-v1.0)", "voice": "bm_george", "lang": "en-gb", "level_rms": 0.1, "room": 0.05,
+    "deliveries": {
+      "_": "speed = Kokoro speed; pitch/range = semitones up, melody stretch; breath 0-1; tilt = dB per octave of extra vocal effort; formant = mouth opening; tremor/rough 0-1; gain = dB",
+      "hushed":    {"speed": 0.92, "pitch": -0.5, "range": 0.85, "breath": 0.6,  "tilt": -0.5, "gain": -2.5},
+      "proud":     {"speed": 0.94, "pitch": 0.3,  "range": 1.05, "breath": 0.5,  "tilt": -0.3, "gain": -1.5},
+      "flat":      {"speed": 0.84, "pitch": -2.0, "range": 0.35, "breath": 0.35, "tilt": -0.8, "gain": -1.5},
+      "calm":      {"speed": 0.95, "pitch": 0,    "range": 0.9,  "breath": 0.35, "tilt": 0,    "gain": -0.5},
+      "tight":     {"speed": 0.94, "pitch": 0.6,  "range": 0.6,  "breath": 0.15, "tilt": 0.9,  "gain": 0},
+      "gritted":   {"speed": 0.80, "pitch": -0.8, "range": 0.5,  "breath": 0.1,  "tilt": 1.8,  "formant": 0.97, "rough": 0.35, "gain": 0.8},
+      "forced":    {"speed": 0.96, "pitch": 1.2,  "range": 0.75, "breath": 0.15, "tilt": 0.8,  "tremor": 0.35, "gain": 0.3},
+      "cracking":  {"speed": 0.95, "pitch": 4.0,  "range": 1.5,  "breath": 0.1,  "tilt": 1.6,  "formant": 1.03, "tremor": 0.5, "gain": 2.5},
+      "exploding": {"speed": 0.98, "pitch": 8.5,  "range": 1.45, "breath": 0,    "tilt": 3.0,  "formant": 1.08, "rough": 0.3, "gain": 6},
+      "whisper":   {"speed": 0.80, "whisper": 1, "tilt": 0, "gain": -5},
+      "defeated":  {"speed": 0.90, "pitch": -1.2, "range": 0.7,  "breath": 0.65, "tilt": -0.8, "gain": -3}
+    }
+  },
+  "mix": {"music": 0.2, "music_duck": 0.5, "effects": 0.42, "loudness_lufs": -14, "peak_db": -1.2}
+}

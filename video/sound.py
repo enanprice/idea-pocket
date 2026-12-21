@@ -1,15 +1,16 @@
 """Timeline + soundtrack. Everything here is synthesised with numpy, so nothing needs a licence.
 Reads build/words.json, writes build/timeline.json (which times the pictures) and build/mix.wav."""
-import json, os
+import json, os, re, subprocess
 import numpy as np, soundfile as sf
 from scipy.signal import butter, sosfilt, stft, istft, fftconvolve
 SR = 48000; FPS = 12; rng = np.random.default_rng(3)
-S = json.load(open('script.json')); WD = json.load(open('build/words.json'))
+S = json.load(open(f"episodes/{os.environ.get('EP', '01')}/script.json")); SET = json.load(open('clayton.json')); VC, MX = SET['voice'], SET['mix']; WD = json.load(open('build/words.json'))
 q = lambda t: round(round(t*FPS)/FPS, 4)   # cuts land on a pose
 
 # ---------- timeline
 t = 0; ln = {}
 for L in S['lines']:
+    if L.get('after_reply'): reply = q(t+.2); t = reply+S['reply_hold']     # the app answers, nobody speaks
     s = t+L['gap']; d = WD[L['id']]['dur']; ln[L['id']] = [s, s+d]; t = s+d
 DUR = round(np.ceil(ln['yet'][1]*FPS-1e-6)/FPS, 4)
 caps = []
@@ -21,18 +22,15 @@ for L in S['lines']:
 for a, b in zip(caps, caps[1:]): a[1] = min(a[1], b[0])
 caps[0][0] = 0; caps[-1][1] = DUR
 a = lambda k: ln[k][0]; z = lambda k: ln[k][1]
-idea_w = a('having')+WD['having']['words'][2][1]
 ev = dict(
-    eye1=q(z('three')-.05), eye2=q(a('stirs')-.08),
-    s2=q(a('having')-.32), pop=q(idea_w-.25),
-    s3=q(a('writes')-.12), type1=q(a('writes')+.05), typed1=q(z('writes')+.1), cricket=q(z('writes')+.3),
-    s4=q(a('bold')-.2), s4b=q(z('bold')-.25), typed2=q(z('bold')+.1),
-    s5=q(z('magnif')+.17), s6=q(z('herd')+.1), tap=q(z('consult')+.2), open=q(z('consult')+.36),
-    s7=q(z('bread')+.17), turn=q(a('baffled')+.35), blink=q(z('baffled')+.08), s8=q(z('human')+.08))
+    eye1=q(z('three')-.05), eye2=q(a('stirs')-.08), s2=q(a('this')-.32), label=q(a('this')+.1), pop=q(a('having')+.1),
+    s3=q(a('writes')-.12), type1=q(a('writes')+.05), typed1=q(z('writes')+.15), cricket=q(z('writes')+.3),
+    s4=q(a('certain')-.15), smug=q(a('noone')), s5=reply, s6=q(reply+S['reply_hold']), blink=q(a('before')-.3),
+    shrug=q(z('before')-.05), s7=q(a('yet')-.12))
 T = dict(dur=DUR, fps=FPS, lines=ln, caps=caps, ev=ev)
 json.dump(T, open('build/timeline.json', 'w'), indent=1)
 print('duration', DUR); print(ev)
-assert DUR <= 30, 'over 30 seconds: shorten gaps or recordings'
+assert DUR < 30, 'over 30 seconds: shorten gaps or recordings'
 assert list(ev.values()) == sorted(ev.values()), 'events out of order'
 
 # ---------- helpers; the buses are circular so every tail wraps from the end into the start
@@ -68,26 +66,25 @@ mus, amb, fx, vo = (np.zeros((2, N)) for _ in range(4)); E = ev
 # ---------- music: one chord per stretch of story, harp on a grid that divides the loop exactly
 def pad(s, e, notes, g=1, at=.7, hi=1500):
     for i, m in enumerate(notes): put(mus, strings(m, e-s+.9, at, 1.0, hi), s-.15, g*.5, (i/len(notes)-.4)*1.1)
-mid4 = (E['s4']+E['s4b'])/2; mag = a('magnif')-.05
-harm = [(0, E['s2'], (45, 57, 60, 64, 71)), (E['s2'], E['s3'], (41, 57, 60, 64, 67)), (E['s3'], E['cricket']-.1, (38, 57, 60, 65)),
-        (a('elab'), E['s4'], (38, 53, 57, 64)), (E['s4'], mid4, (43, 55, 59, 65)), (mid4, mag, (43, 57, 62, 65, 67)),
-        (mag, E['s5'], (36, 48, 55, 64, 67, 72)), (E['s5'], (E['s5']+E['s6'])/2, (48, 55, 64, 71)), ((E['s5']+E['s6'])/2, E['s6'], (41, 57, 60, 67)),
-        (E['s6'], E['open']-.05, (45, 55, 60, 64)), (E['s7'], E['blink'], (41, 57, 60, 64)), (E['blink'], E['s8'], (43, 55, 62, 65)), (E['s8'], DUR, (40, 52, 57, 59, 64))]
-for s, e, n in harm: pad(s, e, n, 1.9 if s == mag else 1, .25 if s == mag else .6, 2600 if s == mag else 1400)
+half = (E['s4']+E['smug'])/2; proud = E['s4']; ends = E['blink']
+harm = [(0, E['s2'], (45, 57, 60, 64, 71)), (E['s2'], E['pop'], (41, 57, 60, 64, 67)), (E['pop'], E['s3'], (43, 57, 62, 65, 67)), (E['s3'], E['cricket']-.1, (38, 57, 60, 65)),
+        (a('elab'), E['s4'], (43, 53, 59, 65)), (E['s4'], E['smug'], (36, 48, 55, 64, 67, 72)), (E['smug'], E['s5']-.1, (41, 53, 57, 60, 69)),
+        (E['s6'], E['blink'], (41, 57, 60, 64)), (E['blink'], E['s7'], (43, 55, 62, 65)), (E['s7'], DUR, (40, 52, 57, 59, 64))]   # silence under the reply
+for s, e, n in harm: pad(s, e, n, 1.6 if s == proud else 1, .25 if s == proud else .6, 2400 if s == proud else 1400)
 beat = DUR/round(DUR/.27)
 for i in range(round(DUR/beat)):
     at = i*beat
     for s, e, n in harm:
         if s <= at < e-.12:
-            busy = E['s4'] <= at < mag; k = (0, 2, 1, 3, 2, 3, 1, 2)[i % 8]
+            busy = E['pop'] <= at < E['s3']; k = (0, 2, 1, 3, 2, 3, 1, 2)[i % 8]
             if busy or i % 2 == 0: put(mus, pluck(n[1:][k % (len(n)-1)]+12), at+rng.uniform(0, .012), .20 if busy else .15, rng.uniform(-.5, .5))
-put(mus, tone(62, 48, 1.4, 4), mag, .9)                                                   # "Magnificent": a soft timpani and three horns of dignity
-for m in (60, 67, 76): put(mus, strings(m, 1.9, .12, 1.1, 1900), mag, .55, .1)
-for k, (m, d) in enumerate([(76, .5), (79, .5), (84, .9), (83, .4), (79, .8)]): put(mus, flute(m, d+.12), E['s5']+.15+[0, .5, 1.0, 1.9, 2.3][k], .10, .3)
+put(mus, tone(62, 48, 1.4, 4), proud, .7)                                                 # morning: a soft timpani and three horns of dignity
+for m in (60, 67, 76): put(mus, strings(m, 1.9, .12, 1.1, 1900), proud, .5, .1)
+for k, (m, d) in enumerate([(76, .5), (79, .5), (84, .9), (83, .4), (79, .8)]): put(mus, flute(m, d+.12), E['s4']+.15+[0, .5, 1.0, 1.9, 2.3][k], .10, .3)
 
 # ---------- ambience
 def chirp(d=.055, f=4300, n=3): return np.concatenate([np.r_[np.sin(2*np.pi*f*tt(d))*np.sin(np.pi*tt(d)/d)**2*(1+.5*np.sin(2*np.pi*90*tt(d))), np.zeros(int(.014*SR))] for _ in range(n)])
-night = lambda t: t < E['s5']-.1 or t > E['s8']+.35
+night = lambda t: t < E['s4']-.1 or t > E['s7']+.35
 P = DUR/round(DUR/.74)
 for i in range(round(DUR/P)):                           # crickets, silent around the one that gets its moment
     for off, f, pn, g in ((0, 4300, -.7, .035), (.31, 4750, .75, .024)):
@@ -98,9 +95,9 @@ def bird(kind):
     if kind == 0: return np.concatenate([tone(3200+300*j, 4300-200*j, .09, 2)*env(int(.09*SR), .01, .03) for j in range(3)])
     if kind == 1: return np.concatenate([tone(2500, 3700, .13, 1)*env(int(.13*SR), .02, .05), np.zeros(2400), tone(3500, 2300, .2, 1.5)*env(int(.2*SR), .02, .08)])
     x = tt(.32); return np.sin(2*np.pi*3600*x+9*np.sin(2*np.pi*22*x))*env(len(x), .03, .1)
-at = E['s5']-.05; k = 0
-while at < E['s8']+.1:
-    if not E['open']-.1 < at < E['s7']: put(amb, bird(k % 3), at, .05*(1.5 if at < E['s5']+.4 else 1), (-.7, .6, -.1, .8)[k % 4])
+at = E['s4']-.05; k = 0
+while at < E['s7']+.1:
+    if not E['s5']-.35 < at < E['s6']: put(amb, bird(k % 3), at, .05*(1.5 if at < E['s4']+.4 else 1), (-.7, .6, -.1, .8)[k % 4])
     at += (.62, .41, .85)[k % 3]; k += 1
 room = filt(rng.normal(size=N+SR), 60, 420); room[:SR] = room[:SR]*np.sqrt(np.linspace(0, 1, SR))+room[N:]*np.sqrt(np.linspace(1, 0, SR))
 amb += room[:N]*.010
@@ -118,16 +115,13 @@ for i, m in enumerate((88, 92, 95, 100)): put(fx, tone(hz(m), hz(m), .7, 6), E['
 def taps(s, e, step, g):
     t = s
     while t < e: put(fx, tap(), t, g*rng.uniform(.7, 1.1), rng.uniform(-.35, .35)); t += step*rng.uniform(.8, 1.25)
-taps(E['type1'], E['typed1']-.05, .1, .15); taps(E['s4'], E['typed2'], .062, .13)
-bounce = .5; T['bounce'] = bounce; k = 0
-while E['s4']+.12+k*bounce < E['s4b']-.05: put(fx, boing(170+22*k, .42), E['s4']+.12+k*bounce, .15, .2*(-1)**k); k += 1
-steps = [q(E['s5']+.33+j*.25) for j in range(int((E['s6']-E['s5']-.4)/.25))]; T['steps'] = steps
-for j, s in enumerate(steps): put(fx, pluck((72, 79, 74, 81)[j % 4], .22, 4000), s, .13, .1-.07*j)   # tiptoe, off to the left
-put(fx, tap(), E['tap'], .5); put(fx, tone(900, 500, .12, 3), E['open'], .08)
+taps(E['type1'], E['typed1']-.05, .09, .15)
+for k, m in enumerate((76, 83)): put(fx, tone(hz(m), hz(m), 1.1, 5), E['s5']+.12+k*.14, .16)     # the reply arrives
+put(fx, squish(500), E['shrug'], .2, .1); put(fx, boing(210, .4), E['shrug']+.33, .16, .1)       # the idea shrugs
 put(fx, squish(330), E['blink'], .24); put(fx, squish(300), E['blink']+.17, .15)
-fall = tt(1.0); put(fx, filt(rng.normal(size=len(fall)), 150, 900)*np.sin(np.pi*fall)**2, E['s8']+.1, .10)  # night drops, clock hands whirr
-for i in range(12): put(fx, noise(.02, 1800, 6000, 200), E['s8']+.15+i*.1, .10, .4)
-put(fx, noise(.25, 80, 500, 16), E['s8']+.95, .5)                                         # head meets pillow
+fall = tt(1.0); put(fx, filt(rng.normal(size=len(fall)), 150, 900)*np.sin(np.pi*fall)**2, E['s7']+.1, .10)  # night drops, clock hands whirr
+for i in range(12): put(fx, noise(.02, 1800, 6000, 200), E['s7']+.15+i*.1, .10, .4)
+put(fx, noise(.25, 80, 500, 16), E['s7']+.95, .5)                                         # head meets pillow
 json.dump(T, open('build/timeline.json', 'w'), indent=1)
 
 # ---------- voice: closer and hushed (warmer, softer top, a breath layer shaped by the speech itself)
@@ -135,21 +129,25 @@ def hush(x):
     f, tq, Z = stft(x, SR, nperseg=1024); n = np.exp(2j*np.pi*rng.random(Z.shape)); M = np.abs(Z)
     M = np.array([np.convolve(c, np.ones(9)/9, 'same') for c in M.T]).T; band = np.clip((f-1200)/1500, 0, 1)*np.clip((11000-f)/3000, 0, 1)
     y = istft(M*n*band[:, None], SR, nperseg=1024)[1][:len(x)]; y = np.pad(y, (0, len(x)-len(y)))
-    x = x+.25*filt(x, hi=180); x = filt(x, 65); return x+.55*y
+    x = x+VC['low_boost']*filt(x, hi=180); x = filt(x, 65); return x+VC['breath']*y
 for L in S['lines']:
     x = sf.read(f"build/voice/{L['id']}.wav")[0]
     if not WD[L['id']]['own']: x = hush(x)
-    x = np.tanh(x*2.2)/2.2; x[-240:] *= np.linspace(1, 0, 240); put(vo, x, a(L['id']), 1.0)
+    x = np.tanh(x*VC['drive'])/VC['drive']; x[-240:] *= np.linspace(1, 0, 240); put(vo, x, a(L['id']), 1.0)
 
 # ---------- small shared room, ducking, mix
 ir = filt(rng.normal(size=int(.9*SR)), 250, 3800)*np.exp(-7*tt(.9)); ir /= np.sqrt((ir**2).sum())
 wrapverb = lambda b: np.stack([np.fft.irfft(np.fft.rfft(c)*np.fft.rfft(np.r_[ir, np.zeros(N-len(ir))]), N) for c in b])
-e = np.sqrt(np.convolve(vo[0]**2, np.ones(4800)/4800, 'same')); duck = 1-.5*np.clip(e/.04, 0, 1)
+e = np.sqrt(np.convolve(vo[0]**2, np.ones(4800)/4800, 'same')); duck = 1-MX['music_duck']*np.clip(e/.04, 0, 1)
 k = int(.25*SR); duck = np.convolve(np.r_[duck[-k:], duck, duck[:k]], np.ones(k)/k, 'same')[k:-k]
-music = (mus+.35*wrapverb(mus))*.20*duck
-rest = amb*1.0+(fx+.18*wrapverb(fx))*.42*(.6+.4*duck)
-mix = (vo+.05*wrapverb(vo))+music+rest
+music = (mus+.35*wrapverb(mus))*MX['music']*duck
+rest = amb*1.0+(fx+.18*wrapverb(fx))*MX['effects']*(.6+.4*duck)
+mix = (vo+VC['room']*wrapverb(vo))+music+rest
 rms = lambda b, m=None: 20*np.log10(np.sqrt(np.mean(b[:, m]**2) if m is not None else np.mean(b**2))+1e-9)
 v = e > .02; print('while speaking: voice %.1f dB, music %.1f dB, fx+amb %.1f dB' % (rms(vo, v), rms(music, v), rms(rest, v)))
-sf.write('build/mix.wav', (mix/np.abs(mix).max()*.89).T, SR, subtype='PCM_24')
+# same loudness every episode: measure, then set the gain and catch stray peaks
+sf.write('build/raw.wav', mix.T, SR, subtype='FLOAT'); ff = lambda *a: subprocess.run(['ffmpeg', '-hide_banner', '-y', *a], capture_output=True, text=True, check=True).stderr
+lufs = lambda f: float(re.findall(r'I:\s+(-[\d.]+) LUFS', ff('-i', f, '-af', 'ebur128', '-f', 'null', '-'))[-1])
+ff('-i', 'build/raw.wav', '-af', f"volume={MX['loudness_lufs']-lufs('build/raw.wav')}dB,alimiter=limit={10**(MX['peak_db']/20):.4f}:level=0:latency=1", '-ar', str(SR), '-c:a', 'pcm_s24le', 'build/mix.wav')
+print('loudness', lufs('build/mix.wav'), 'LUFS, samples', sf.info('build/mix.wav').frames, 'of', N)
 for n, b in dict(voice=vo, music=music, fx=rest).items(): sf.write(f'build/stem_{n}.wav', b.T, SR)

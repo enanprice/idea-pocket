@@ -1,0 +1,28 @@
+{
+ "number": 1,
+ "label": ["Clayton.", "Adult male.", "Nocturnal."],
+ "hook": ["A man has an idea at 3am,", "narrated like a", "wildlife documentary"],
+ "typed": "soup, but for the car",
+ "notebook": [["3 March:", "soup, but for the car"], ["19 April:", "soup. car."], ["2 June:", "CAR SOUP"], ["Tonight:", "soup, but for the car"]],
+ "cover": ["he's had this", "idea before"],
+ "lines": [
+  {"id": "three", "text": "Three A.M.", "as": "hushed", "gap": 0.08},
+  {"id": "stirs", "text": "Something stirs.", "as": "hushed", "gap": 0.5},
+  {"id": "this", "text": "This is Clayton.", "as": "proud", "gap": 0.3},
+  {"id": "having", "text": "Clayton is having an idea.", "captions": ["Clayton is having", "an idea."], "as": "proud", "gap": 0.1},
+  {"id": "again", "text": "Again.", "as": "flat", "gap": 0.4},
+  {"id": "writes", "text": "He writes it down.", "as": "calm", "gap": 0.3},
+  {"id": "elab", "text": "He does not elaborate.", "captions": ["He does not", "elaborate."], "as": "tight", "gap": 1.1},
+  {"id": "never", "text": "He never elaborates.", "captions": ["He never", "elaborates."], "as": "gritted", "stress": {"never": [2.0, 1.3, 2]}, "gap": 0.25},
+  {"id": "certain", "text": "By morning, he is certain.", "captions": ["By morning,", "he is certain."], "as": "forced", "gap": 0.3},
+  {"id": "noone", "text": "No one has ever thought of this.", "captions": ["No one has ever", "thought of this."], "as": "forced", "gap": 0.15},
+  {"id": "crack1", "text": "No one, Clayton?", "as": "cracking", "crack": "clayton", "stress": {"clayton": [2.5, 1.15, 1]}, "gap": 0.3},
+  {"id": "crack2", "text": "No one?", "as": "cracking", "crack": "one", "stress": {"one": [5, 1.35, 1]}, "gap": 0.2},
+  {"id": "written", "text": "I have it written DOWN, Clayton!", "say": "I have it written down, Clayton!", "captions": ["I have it", "written DOWN,", "Clayton!"], "as": "exploding", "stress": {"down": [4, 1.5, 3]}, "gap": 5.5},
+  {"id": "march", "text": "I have been in this plant since MARCH!", "say": "I have been in this plant since March!", "captions": ["I have been", "in this plant", "since MARCH!"], "as": "exploding", "stress": {"plant": [1.5, 1.15, 1], "march": [5, 1.6, 3]}, "gap": 0.1},
+  {"id": "seen", "text": "…He's seen me.", "say": "He's seen me.", "as": "whisper", "gap": 2.4},
+  {"id": "sleep", "text": "He'll sleep now.", "as": "defeated", "gap": 0.6},
+  {"id": "forget", "text": "He'll forget all about it.", "captions": ["He'll forget", "all about it."], "as": "defeated", "gap": 0.2},
+  {"id": "yet", "text": "And tonight, at precisely", "say": "And tonight, at precisely three A.M.", "cut_before": "three", "captions": ["And tonight,", "at precisely"], "as": "hushed", "gap": 0.3}
+ ]
+}
