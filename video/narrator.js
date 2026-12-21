@@ -7,7 +7,7 @@ const leather = clay('#6b4226', { ts: .5, bump: .9 }), glove = clay('#8f6a3c', {
 // ---- notebook
 const pg = document.createElement('canvas'); pg.width = 1000; pg.height = 1600; const g = pg.getContext('2d'), pgT = new THREE.CanvasTexture(pg); pgT.colorSpace = THREE.SRGBColorSpace; pgT.anisotropy = 8;
 const page = M(new THREE.PlaneGeometry(2, 3.2, 1, 1), new THREE.MeshStandardMaterial({ map: pgT, transparent: true, roughness: 1 }), [0, .12, .05]); page.castShadow = false;
-notes.add(M(slab(2.2, 3.46, .2, .07, .03, 2, 24), leather, [0, .1, -.12]), M(slab(2.04, 3.24, .06, .02, .008, 2, 12), clay('#d9c9a2'), [.015, .1, .0]), page, M(new THREE.PlaneGeometry(9, 9), dim, [0, 0, -1.6]));
+notes.add(M(slab(2.2, 3.46, .2, .07, .03, 2, 24), leather, [0, .1, -.12]), M(slab(2.04, 3.24, .06, .02, .008, 2, 12), clay('#d9c9a2'), [.015, .1, .0]), page, M(new THREE.PlaneGeometry(16, 16), dim, [0, 0, -1.6]));
 for (let i = 0; i < 9; i++) notes.add(M(new THREE.TorusGeometry(.1, .022, 8, 20), wire, [-.88 + i * .22, 1.8, .02], 1, [0, Math.PI / 2 + .12 * (i % 2 ? 1 : -1), 0]));
 const lr = rng(4); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283 + lr() * .2, e = [1.28 + lr() * .5, 1.95 + lr() * .5]; notes.add(M(leafGeo, leafy, [Math.cos(a) * e[0], Math.sin(a) * e[1], -.35 - lr() * .8], 1.0 + lr() * .6, [(lr() - .5) * .6, (lr() - .5) * .8, a - Math.PI / 2 + (lr() - .5) * 1.1])); }
 const LY = i => 165 + i * 350;
