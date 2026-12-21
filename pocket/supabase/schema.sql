@@ -161,3 +161,20 @@ do $$ begin
     execute 'revoke all on all tables in schema net from anon, authenticated';
   end if;
 end $$;
+
+-- Install tracking: anonymous daily counts of how the app was opened. No user, device or IP is stored, only totals per day.
+-- shortcut: anyone with the public key can bump a count, fine for rough numbers; add a rate limit if they ever matter for money.
+create table if not exists public.app_opens (
+  day date not null default current_date,
+  kind text not null check (kind in ('safari', 'home', 'inapp', 'first_safari', 'first_home')),
+  n int not null default 0,
+  primary key (day, kind)
+);
+alter table public.app_opens enable row level security;
+revoke all on public.app_opens from anon, authenticated;
+create or replace function public.count_open(p_kind text) returns void language sql security definer set search_path = '' as $$
+  insert into public.app_opens (kind, n) values (p_kind, 1) on conflict (day, kind) do update set n = public.app_opens.n + 1;
+$$;
+revoke all on function public.count_open(text) from public;
+grant execute on function public.count_open(text) to anon, authenticated;
+-- To read it: select * from public.app_opens order by day desc;
