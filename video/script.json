@@ -1,0 +1,18 @@
+{
+ "voice": "bm_george", "speed": 0.92,
+ "lines": [
+  {"id": "three", "text": "Three A.M.", "captions": ["Three A.M."], "gap": 0.08, "speed": 0.86},
+  {"id": "stirs", "text": "Something stirs.", "captions": ["Something stirs."], "gap": 0.4, "speed": 0.86},
+  {"id": "having", "text": "The human... is having an idea.", "captions": ["The human…", "is having an idea."], "gap": 0.5},
+  {"id": "writes", "text": "It writes it down.", "captions": ["It writes it down."], "gap": 0.3},
+  {"id": "elab", "text": "It does not elaborate.", "captions": ["It does not", "elaborate."], "gap": 0.855, "speed": 0.88},
+  {"id": "bold", "text": "Emboldened, it strikes again.", "captions": ["Emboldened,", "it strikes again."], "gap": 0.35},
+  {"id": "magnif", "text": "Magnificent.", "captions": ["Magnificent."], "gap": 0.85, "speed": 0.82},
+  {"id": "herd", "text": "By morning, the idea has left the herd.", "captions": ["By morning,", "the idea", "has left the herd."], "speed": 0.87, "gap": 0.4},
+  {"id": "consult", "text": "It consults its notes.", "captions": ["It consults", "its notes."], "gap": 0.3},
+  {"id": "bread", "text": "Bread.", "captions": ["Bread."], "gap": 0.68, "speed": 0.8},
+  {"id": "baffled", "text": "Scientists are baffled.", "captions": ["Scientists", "are baffled."], "gap": 0.4},
+  {"id": "human", "text": "So is the human.", "captions": ["So is the human."], "gap": 0.5},
+  {"id": "yet", "text": "And yet, tonight, at precisely", "say": "And yet, tonight, at precisely three A.M.", "cut_before": "three", "captions": ["And yet, tonight,", "at precisely"], "gap": 0.35}
+ ]
+}

@@ -1,0 +1,22 @@
+// node render.js stills            -> build/still/<name>.png
+// node render.js poses 46,47,48   -> the same, for any pose numbers
+// node render.js frames [workers]  -> build/frames/%04d.png (skips frames already there)
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const [, , mode = 'stills', arg] = process.argv, types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
+const srv = http.createServer((q, r) => { const f = path.join(__dirname, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(__dirname) || !fs.existsSync(f)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+srv.listen(0, async () => {
+  const T = JSON.parse(fs.readFileSync(__dirname + '/build/timeline.json')), E = T.ev, F = t => Math.round(t * T.fps), n = F(T.dur);
+  const out = `${__dirname}/build/${mode === 'frames' ? 'frames' : 'still'}`; fs.mkdirSync(out, { recursive: true });
+  let jobs;
+  if (mode === 'frames') jobs = Array.from({ length: n }, (_, i) => [i, String(i).padStart(4, '0')]).filter(j => !fs.existsSync(`${out}/${j[1]}.png`));
+  else { jobs = [[F(E.eye1) + 3, '1_stirs'], [F(E.pop) + 14, '2_idea'], [F(E.typed1) + 3, '3_soup'], [F(E.s4) + 11, '4a_frantic'], [F(E.typed2) + 8, '4b_dog'], [F(E.s5) + 20, '5_leaves'], [F(E.s6) + 14, '6a_list'], [F(E.open) + 9, '6b_bread'], [F(E.blink) - 4, '7_baffled'], [F(E.s8) + 8, '8_nightfall'], [0, '0_first'], [n - 1, '9_last']]; if (arg) jobs = jobs.filter(j => arg.split(',').some(a => j[1].startsWith(a))); }
+  if (/^\d/.test(arg) && mode === 'poses') jobs = arg.split(',').map(i => [+i, 'p' + String(i).padStart(4, '0')]);
+  const t0 = Date.now(), W = Math.min(jobs.length, mode === 'frames' ? +(arg || 4) : 3); let done = 0;
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  await Promise.all(Array.from({ length: W }, async () => {
+    const p = await b.newPage({ viewport: { width: 1080, height: 1920 } }); p.on('console', m => m.type() !== 'warning' && console.log(m.text())); p.on('pageerror', e => { console.error('PAGE ERROR', e.message); process.exit(1); });
+    await p.goto(`http://localhost:${srv.address().port}/index.html${process.env.Q ? '?n=' + process.env.Q : ''}`); await p.waitForFunction('window.ready', null, { timeout: 120000 });
+    for (let j; j = jobs.shift();) { const s = await p.evaluate(i => window.frame(i), j[0]); fs.writeFileSync(`${out}/${j[1]}.png.tmp`, Buffer.from(s.split(',')[1], 'base64')); fs.renameSync(`${out}/${j[1]}.png.tmp`, `${out}/${j[1]}.png`); if (++done % 20 === 0 || mode !== 'frames') console.log(j[1], done, ((Date.now() - t0) / done / 1000).toFixed(2) + 's/frame'); }
+  }));
+  await b.close(); srv.close();
+});
