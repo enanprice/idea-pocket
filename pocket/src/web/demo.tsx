@@ -1,8 +1,7 @@
 // The demo page: the Cosmic Web filled with made-up ideas so the layout can be judged before it goes in the app.
 import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/eb-garamond";
-import "@fontsource-variable/eb-garamond/wght-italic.css";
+import "../fonts.css";
 import CosmicWeb, { type DigTarget } from "./CosmicWeb";
 import { demoReport, makeDemoWeb } from "./demoData";
 
