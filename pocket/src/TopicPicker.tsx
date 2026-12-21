@@ -78,7 +78,7 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
           <span className="float-dot" aria-hidden="true" />
           <span>Leave it floating, no topic</span>
         </button>
-        <button className="linkish picker-undo" onClick={onUndo}>{moving ? "Cancel" : "Delete this recording"}</button>
+        <button className="linkish picker-undo" onClick={onUndo}>{moving ? "Cancel" : note.noAudio ? "Delete this idea" : "Delete this recording"}</button>
       </div>
     </div>,
     document.body

@@ -100,6 +100,8 @@ mark { background: #d9aa4e33; color: inherit; padding: 0 1px; }
 .rec-btn:disabled { opacity: .7; }
 .rec-label { margin: 6px 0 0; font-size: 22px; font-style: italic; font-variant-numeric: tabular-nums; min-height: 1.4em; }
 .rec-label.warn { color: var(--spark); }
+.rec-write { justify-items: stretch; text-align: left; width: min(100%, 520px); justify-self: center; }
+.rec-write textarea { min-height: 150px; resize: vertical; font-size: 18px; }
 .rec-cancel { border: 0; background: none; color: var(--muted); text-decoration: underline 1px; text-underline-offset: 4px; min-height: 44px; font-size: 16px; }
 .rec-heard { margin: 0; height: 2.9em; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; text-align: center; color: var(--muted); font-size: 17px; font-style: italic; line-height: 1.45; max-width: 30ch; }
 .rec-foot { display: grid; gap: 10px; align-content: end; min-height: 190px; } /* fixed room, so the button never jumps when "Saved" appears */
