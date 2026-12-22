@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addTopic, addWritten, deleteNote, deleteTopic, editTopic, PocketDB, recoverDrafts, saveRecording, topicPath } from "./db";
+import { addTopic, addWritten, deleteNote, deleteTopic, editTopic, emptyBin, PocketDB, recoverDrafts, saveRecording, topicPath } from "./db";
 
 let d: PocketDB, n = 0;
 beforeEach(() => { d = new PocketDB("test-" + n++) });
@@ -27,10 +27,11 @@ describe("saving a recording", () => {
     expect(await d.drafts.where("draftId").equals("OTHER").count()).toBe(1); // other recordings untouched
   });
 
-  it("undo removes both the note and the audio", async () => {
+  it("deleting for good removes both the note and the audio", async () => {
     const note = await saveRecording(d, { blob: audio("hi"), mime: "audio/mp4", startedAt: 1, durationMs: 1, topicId: null });
     await deleteNote(d, note.id);
     expect(await d.notes.count()).toBe(0);
+    await emptyBin(d, [note.id]);
     expect(await d.audio.count()).toBe(0);
   });
 });

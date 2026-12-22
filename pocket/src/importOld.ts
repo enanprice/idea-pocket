@@ -52,7 +52,7 @@ export async function importOldNotes(d: PocketDB = db, open = openOld): Promise<
     for (const o of notes) {
       if (!o?.id) continue;
       const id = "old-" + o.id;
-      if (await d.notes.get(id)) { skipped++; continue }
+      if (await d.notes.get(id) || await d.bin.get(id)) { skipped++; continue } // here already, or in Recently deleted
       const blob = audio.get(o.id);
       const words = (o.raw || "").trim();
       if (!blob && !words && !o.title && !o.idea) { skipped++; continue } // nothing to keep

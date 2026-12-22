@@ -1,7 +1,7 @@
 // Tests for the upload queue, using a fake server. Run with: npm test
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addTopic, addWritten, decide, deleteNote, dropNote, deleteTopic, editNote, editTopic, isDue, PocketDB, saveRecording } from "./db";
+import { addTopic, addWritten, decide, BIN_DAYS, deleteNote, emptyBin, restoreNote, dropNote, deleteTopic, editNote, editTopic, isDue, PocketDB, saveRecording } from "./db";
 import { echoGroups, echoLine } from "./recurrence";
 import { playableAudio } from "./audio";
 import { backoffMs, EMBED_BATCH, MAX_TRANSCRIBE_PER_SYNC, RemoteError, singleFlight, syncOnce, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
@@ -26,6 +26,8 @@ class FakeServer implements Remote {
   }
   async upsertTopics(rows: RemoteTopic[]) { rows.forEach(r => this.topics.set(r.id, r)) }
   async deleteNotes(items: { id: string; path?: string }[]) { items.forEach(i => { this.notes.delete(i.id); if (i.path) this.files.delete(i.path) }) }
+  noDownload = false;
+  async downloadAudio(path: string) { if (this.noDownload) throw new TypeError("Load failed"); if (!this.files.has(path)) throw new Error("Object not found"); return new Blob(["voice"]) }
   async listNotes() { return [...this.notes.values()] }
   async listTopics() { return [...this.topics.values()] }
   async deleteTopics(ids: string[]) { ids.forEach(id => this.topics.delete(id)) }
@@ -232,6 +234,42 @@ describe("deleting", () => {
     expect(server.notes.has(note.id)).toBe(false);
     expect(server.files.size).toBe(0);
     expect(await d.notes.get(note.id)).toBeUndefined();
+  });
+
+  it("Recently deleted gives an idea back after the server has forgotten it, with its add-ons and recording", async () => {
+    const note = await record(), add = await saveRecording(d, { blob: new Blob(["more"]), mime: "audio/mp4", startedAt: 2, durationMs: 9, topicId: null, replyTo: note.id });
+    await syncOnce(d, server, "u"); await syncOnce(d, server, "u"); await deleteNote(d, note.id); await syncOnce(d, server, "u");
+    expect(server.notes.size).toBe(0);
+    await restoreNote(d, note.id);
+    expect(await d.notes.get(note.id)).toMatchObject({ status: "local", title: "Idea pocket" });
+    await syncOnce(d, server, "u");
+    expect([...server.notes.keys()].sort()).toEqual([note.id, add.id].sort()); expect(server.files.size).toBe(2);
+    expect(await d.notes.count()).toBe(2); expect(await d.bin.count()).toBe(0);
+  });
+
+  it("a recording only the server had is brought down before it's deleted there, or not deleted yet", async () => {
+    const note = await record(); await syncOnce(d, server, "u");
+    await d.audio.clear(); await d.notes.update(note.id, { noLocalAudio: true }); // as on a second phone
+    await deleteNote(d, note.id); server.noDownload = true;
+    await syncOnce(d, server, "u");
+    expect(server.files.size).toBe(1); expect(await d.notes.count()).toBe(0);
+    server.noDownload = false; await syncOnce(d, server, "u");
+    expect(server.files.size).toBe(0);
+    await restoreNote(d, note.id); await syncOnce(d, server, "u");
+    expect(server.files.size).toBe(1); expect((await d.notes.get(note.id))!.noLocalAudio).toBeUndefined();
+  });
+
+  it("after 30 days it's gone for good, recording and all", async () => {
+    const old = await record(), recent = await record(); await deleteNote(d, old.id); await deleteNote(d, recent.id);
+    await d.bin.update(old.id, { at: Date.now() - (BIN_DAYS * 86400e3 + 1000) }); await emptyBin(d);
+    expect(await d.bin.toCollection().primaryKeys()).toEqual([recent.id]); expect(await d.audio.toCollection().primaryKeys()).toEqual([recent.id]);
+    await emptyBin(d, [recent.id]); expect(await d.audio.count()).toBe(0);
+  });
+
+  it("an add-on put back after its idea and topic have gone becomes an idea with no topic", async () => {
+    const t = await addTopic(d, "Music"), note = await record(1, t.id), add = await saveRecording(d, { blob: new Blob(["m"]), mime: "audio/mp4", startedAt: 2, durationMs: 9, topicId: t.id, replyTo: note.id });
+    await deleteNote(d, add.id); await deleteNote(d, note.id); await deleteTopic(d, t.id); await restoreNote(d, add.id);
+    const back = (await d.notes.get(add.id))!; expect(back.replyTo).toBeUndefined(); expect(back.topicId).toBeNull();
   });
 
   it("a note deleted before upload never reaches the server", async () => {

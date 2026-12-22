@@ -3,7 +3,7 @@
 // or by date. Typing in search shows matches from everywhere.
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, deleteTopic, displayTitle, editNote, editTopic, isIdea, topicPath, type Note, type Topic, isResting } from "./db";
+import { BIN_DAYS, db, deleteTopic, displayTitle, editNote, editTopic, emptyBin, isIdea, topicPath, restoreNote, type Binned, type Note, type Topic, isResting } from "./db";
 import { highlight, search, terms } from "./search";
 import Player from "./Player";
 import { DECISION_LABEL, DecideButtons, NextStep } from "./Decide";
@@ -58,6 +58,8 @@ export default function LibraryScreen() {
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Topic | null>(null);
+  const [binOpen, setBinOpen] = useState(false);
+  const bin = useLiveQuery(() => db.bin.orderBy("at").reverse().toArray(), [], [] as Binned[]);
   useEffect(() => { sessionStorage.setItem("pocket-lib-q", q); setLimit(PAGE) }, [q]);
   useEffect(() => { localStorage.setItem("pocket-lib-view", view) }, [view]);
 
@@ -122,6 +124,9 @@ export default function LibraryScreen() {
       ) : (
         <TopicTree notes={notes} ctx={ctx} onEdit={edit} />
       )}
+
+      {bin.length > 0 && !searching && <button className="linkish lib-bin" onClick={() => setBinOpen(true)}>Recently deleted ({bin.length})</button>}
+      {binOpen && <BinSheet bin={bin} onClose={() => setBinOpen(false)} />}
 
       {openNote && <NoteSheet note={openNote} topics={topics} onClose={close} back={fromWeb.current ? "Web" : "Library"} group={echoes.get(openNote.id)} />}
       {editing && <TopicSheet topic={editing} topics={topics} onClose={closeEdit} />}
@@ -286,6 +291,37 @@ function TopicSheet({ topic, topics, onClose }: { topic: Topic; topics: Topic[];
   );
 }
 
+// Ideas you deleted in the last 30 days, newest first.
+function BinSheet({ bin, onClose }: { bin: Binned[]; onClose: () => void }) {
+  const ref = useSheet<HTMLDivElement>(onClose);
+  const left = (at: number) => { const n = Math.max(1, Math.ceil(BIN_DAYS - (Date.now() - at) / 86400e3)); return `${n} day${n === 1 ? "" : "s"} left` };
+  const about = ({ id, at, notes }: Binned) => {
+    const added = notes.length - 1, head = notes.find(n => n.id === id)!;
+    return [head.replyTo && "Added to an idea", `Deleted ${dayLabel(at).toLowerCase().replace(/^\w+day$/, w => (w === "today" || w === "yesterday" ? w : w[0].toUpperCase() + w.slice(1)))}`, left(at), added > 0 && `${added} added later`].filter(Boolean).join(" · ");
+  };
+  const gone = async (ids: string[], what: string) => { if (confirm(`Delete ${what} for good? This can't be undone.`)) await emptyBin(db, ids) };
+  return (
+    <div className="sheet" role="dialog" aria-modal="true" aria-label="Recently deleted" ref={ref} tabIndex={-1}>
+      <div className="sheet-in">
+        <button className="sheet-back" onClick={onClose}>‹ Library</button>
+        <h2 className="sheet-title">Recently deleted</h2>
+        <p className="muted">Kept on this phone for {BIN_DAYS} days, then gone for good.</p>
+        {bin.length === 0 ? <p className="muted">Nothing here now.</p> : (
+          <ul className="bin">{bin.map(b => { const n = b.notes.find(x => x.id === b.id)!, name = displayTitle(n); return (
+            <li key={b.id}>
+              <b>{name}</b><small>{about(b)}</small>
+              {n.transcript && n.transcript !== name && <p>{n.transcript}</p>}
+              <div className="row">
+                <button className="btn" aria-label={`Put back ${name}`} onClick={async () => { await restoreNote(db, b.id); requestSync(); ref.current?.focus({ preventScroll: true }) }}>Put back</button>
+                <button className="linkish danger" aria-label={`Delete ${name} for good`} onClick={async () => { await gone([b.id], `“${name}”`); ref.current?.focus({ preventScroll: true }) }}>Delete for good</button>
+              </div>
+            </li>) })}</ul>)}
+        {bin.length > 1 && <button className="linkish danger" onClick={() => gone(bin.map(b => b.id), `all ${bin.length}`)}>Delete all for good</button>}
+      </div>
+    </div>
+  );
+}
+
 // One-time note after old notes were brought across.
 function ImportedNote() {
   const [r, setR] = useState(() => { try { return JSON.parse(localStorage.getItem("pocket-old-import") || "null") as { added: number; seen?: boolean } | null } catch { return null } });
@@ -319,7 +355,6 @@ function NoteSheet({ note, topics, onClose, back, group }: { note: Note; topics:
   const leaving = useRef(() => {}); leaving.current = () => { if (renaming && draft.trim() && draft !== note.title) editNote(db, note.id, { title: draft }).then(() => requestSync()) };
   useEffect(() => () => leaving.current(), []);
   const remove = async () => {
-    if (!confirm("Delete this idea? Its recording and everything added to it go too" + (note.status !== "local" ? ", here and on the server." : "."))) return;
     await deleteWithUndo(note.id); onClose();
   };
 

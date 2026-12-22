@@ -59,6 +59,7 @@ describe("importing from the old Idea Pocket", () => {
     await importOldNotes(d, () => openOld(oldName));
     const saved: Record<string, unknown>[] = []; let uploads = 0, transcribes = 0;
     await syncOnce(d, {
+      downloadAudio: async () => new Blob(),
       uploadAudio: async () => { uploads++ }, upsertNotes: async rows => { saved.push(...rows) }, upsertTopics: async () => {},
       deleteNotes: async () => {}, deleteTopics: async () => {}, listNotes: async () => [], listTopics: async () => [], transcribe: async () => { transcribes++; return { transcript: "", title: "" } }, embed: async () => ({})
     }, "u");

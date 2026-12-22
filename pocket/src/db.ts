@@ -1,12 +1,13 @@
 // Everything Twiceover keeps on the phone, in the browser's built-in database (IndexedDB), via the Dexie library.
 //
-// Five tables:
+// The tables:
 //  - notes:  one row per idea (when, how long, which topic, sync status). Small, so lists stay fast.
 //  - audio:  the recording itself, one per note, kept apart from notes so a list never loads every recording.
 //  - topics: the topics you make.
 //  - drafts: pieces of a recording that's still going, saved every second. If the app is killed mid-recording,
 //            these get stitched back into a note the next time Twiceover opens.
 //  - deletions: notes (and topics) you deleted that the server still has. Sync deletes them there too, then forgets them.
+//  - bin: Recently deleted, for 30 days.
 //  - research: "Dig deeper" reports, one per idea or link, kept on this phone.
 import { softer } from "./paletteMove";
 import Dexie, { type EntityTable } from "dexie";
@@ -61,6 +62,8 @@ export type ResearchRow = { id: string; at: number; report: unknown };
 // Step 6: an idea's "meaning fingerprint" (512 numbers from OpenAI), and how alike two ideas are (0 to 1).
 // Both stay on this phone; the server never stores them. `linked` = already compared with every other idea.
 export type Vector = { id: string; v: number[]; linked?: 0 | 1; src?: "words" }; // src "words": the free fingerprint made on the phone
+// Recently deleted: an idea and what was added to it. Recordings stay in `audio` until it's gone for good.
+export type Binned = { id: string; at: number; notes: Note[]; vector?: Vector; links: Link[] };
 export type Link = { key: string; a: string; b: string; sim: number; rejected?: 1 }; // key = "a|b" with a < b
 export type DraftChunk = { seq?: number; draftId: string; startedAt: number; mime: string; topicId: string | null; replyTo?: string; blob: Blob };
 
@@ -73,6 +76,7 @@ export class PocketDB extends Dexie {
   vectors!: EntityTable<Vector, "id">;
   links!: EntityTable<Link, "key">;
   research!: EntityTable<ResearchRow, "id">;
+  bin!: EntityTable<Binned, "id">;
   constructor(name = "pocket") {
     super(name);
     this.version(1).stores({
@@ -87,6 +91,7 @@ export class PocketDB extends Dexie {
     // Topics now only upload when they've changed (see sync.ts). Send every topic once so the server is up to date,
     // and move the old bright colours to the softer set.
     this.version(5).stores({}).upgrade(tx => tx.table("topics").toCollection().modify((t: Topic) => { t.dirty = 1; if (t.color) t.color = softer(t.color) }));
+    this.version(6).stores({ bin: "id, at" }); // Recently deleted
   }
 }
 
@@ -110,32 +115,57 @@ export async function saveRecording(d: PocketDB, r: { blob: Blob; mime: string; 
 // Ideas the server hasn't got yet, or has an older version of, plus deletions it hasn't heard about.
 export const countWaiting = async (d: PocketDB) => (await d.notes.filter(n => n.status === "local" || !!n.dirty).count()) + (await d.deletions.count());
 
-// Delete a note. If the server already has it, leave a marker so sync deletes it there too
-// (otherwise the next sync would bring it straight back).
-// Deleting an idea deletes its voice replies too.
-// `holdMs`: how long sync waits before telling the server, so the returned function can put everything back.
-export async function deleteNote(d: PocketDB, id: string, holdMs = 0) { return removeNote(d, id, true, holdMs) }
-// Deleted on another phone: the server already knows, so it goes from here without being sent again.
+// Delete a note (and what was added to it). It waits in Recently deleted for 30 days; its recording stays where it is
+// until then. If the server already has it, leave a marker so sync deletes it there too (otherwise the next sync would
+// bring it straight back).
+// `holdMs`: how long sync waits before telling the server, while Undo is showing.
+export const BIN_DAYS = 30;
+export async function deleteNote(d: PocketDB, id: string, holdMs = 0) { await removeNote(d, id, true, holdMs); return () => restoreNote(d, id) }
+// Deleted on another phone: the server already knows, and that phone has it in its Recently deleted.
 export async function dropNote(d: PocketDB, id: string) { await removeNote(d, id, false) }
-async function removeNote(d: PocketDB, id: string, tellServer: boolean, holdMs = 0): Promise<() => Promise<void>> {
-  let put: () => Promise<void> = async () => {};
-  await d.transaction("rw", [d.notes, d.audio, d.deletions, d.vectors, d.links], async () => {
-    const replies = await d.notes.filter(n => n.replyTo === id).toArray();
-    const notes = [await d.notes.get(id), ...replies].filter((n): n is Note => !!n), ids = notes.map(n => n.id);
-    const audio = (await d.audio.bulkGet(ids)).filter(a => !!a), vector = await d.vectors.get(id);
+async function removeNote(d: PocketDB, id: string, here: boolean, holdMs = 0) {
+  await d.transaction("rw", [d.notes, d.audio, d.deletions, d.vectors, d.links, d.bin], async () => {
+    const notes = [await d.notes.get(id), ...await d.notes.filter(n => n.replyTo === id).toArray()].filter((n): n is Note => !!n), ids = notes.map(n => n.id);
+    if (!notes.length) return;
     const links = [...await d.links.where("a").equals(id).toArray(), ...await d.links.where("b").equals(id).toArray()];
-    put = () => d.transaction("rw", [d.notes, d.audio, d.deletions, d.vectors, d.links], async () => {
-      await d.notes.bulkPut(notes); await d.audio.bulkPut(audio); if (vector) await d.vectors.put(vector);
-      await d.links.bulkPut(links); await d.deletions.bulkDelete(ids);
-    });
-    for (const n of notes) {
-      if (tellServer && n.status !== "local") await d.deletions.put({ id: n.id, remotePath: n.remotePath, ...(holdMs ? { after: Date.now() + holdMs } : {}) });
-      await d.notes.delete(n.id); await d.audio.delete(n.id);
-    }
-    await d.vectors.delete(id);
-    await d.links.where("a").equals(id).delete(); await d.links.where("b").equals(id).delete();
+    if (here) {
+      await d.bin.put({ id, at: Date.now(), notes, vector: await d.vectors.get(id), links });
+      for (const n of notes) if (n.status !== "local") await d.deletions.put({ id: n.id, remotePath: n.remotePath, ...(holdMs ? { after: Date.now() + holdMs } : {}) });
+    } else await d.audio.bulkDelete(ids);
+    await d.notes.bulkDelete(ids); await d.vectors.delete(id); await d.links.bulkDelete(links.map(l => l.key));
   });
-  return put;
+}
+
+// Put a deleted idea back, with everything that was added to it.
+export async function restoreNote(d: PocketDB, id: string) {
+  await d.transaction("rw", [d.notes, d.audio, d.topics, d.deletions, d.vectors, d.links, d.bin], async () => {
+    const row = await d.bin.get(id); if (!row) return;
+    await d.bin.delete(id);
+    if (await d.notes.get(id)) return; // it already came back from another phone
+    for (const n of row.notes) {
+      const marker = await d.deletions.get(n.id), audio = !!(await d.audio.get(n.id));
+      const back: Note = { ...n, noLocalAudio: audio ? undefined : n.noLocalAudio };
+      // An add-on whose idea has gone comes back as an idea of its own, and a topic that has gone means no topic.
+      if (n.replyTo && n.replyTo !== id && !(await d.notes.get(n.replyTo))) back.replyTo = undefined;
+      if (n.topicId && !(await d.topics.get(n.topicId))) back.topicId = null;
+      // The server was told, or is being told right now: send it again as if new. (A recording still only on the server
+      // means it hasn't been: sync brings those down first.)
+      const onlyThere = !!marker && !!n.noLocalAudio && !audio;
+      if (n.status !== "local" && !(marker?.after && marker.after > Date.now()) && !onlyThere)
+        Object.assign(back, { status: "local", remotePath: undefined, by: undefined, dirty: undefined, attempts: undefined, nextTryAt: undefined, syncError: undefined, ...(audio ? {} : { noAudio: true, noLocalAudio: undefined }) });
+      else if (back.topicId !== n.topicId || back.replyTo !== n.replyTo) back.dirty = Date.now();
+      await d.notes.put(back); await d.deletions.delete(n.id);
+    }
+    if (row.vector) await d.vectors.put({ ...row.vector, linked: 0 }); // compare it with what you've said since
+    for (const l of row.links) if (l.rejected || await d.notes.get(l.a === id ? l.b : l.a)) await d.links.put(l);
+  });
+}
+// Gone for good: one idea, or everything older than 30 days.
+export async function emptyBin(d: PocketDB, ids?: string[]) {
+  await d.transaction("rw", [d.notes, d.audio, d.bin], async () => {
+    const rows = ids ? await d.bin.bulkGet(ids) : await d.bin.where("at").below(Date.now() - BIN_DAYS * 86400e3).toArray();
+    for (const r of rows) if (r) { await d.bin.delete(r.id); for (const n of r.notes) if (!(await d.notes.get(n.id))) await d.audio.delete(n.id) }
+  });
 }
 
 // Any draft pieces still here belong to a recording that never finished properly. Turn each into a note.

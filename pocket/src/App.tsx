@@ -6,7 +6,7 @@ import LibraryScreenRaw from "./LibraryScreen";
 const LibraryScreen = memo(LibraryScreenRaw); // kept built while hidden: only its own data redraws it, not tab taps
 import ReviewScreen from "./ReviewScreen";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, isDue, recoverDrafts } from "./db";
+import { db, isDue, emptyBin, recoverDrafts } from "./db";
 import { EchoesProvider, useLiveEchoes } from "./Echo";
 import { compareLocally, oncePerEcho } from "./recurrence";
 import { runOldImport } from "./importOld";
@@ -59,6 +59,7 @@ export default function App() {
   // One still growing a few seconds ago may be running in another tab, so look again shortly.
   const [rescued, setRescued] = useState(0);
   useEffect(() => {
+    emptyBin(db).catch(() => {}); // Recently deleted: 30 days are up
     const look = () => recoverDrafts(db, [...active][0], 8000).then(n => { if (n.length) { setRescued(r => r + n.length); say("Rescued a recording that got cut off. It's in your Library.") } }).catch(() => {});
     look(); const t = setTimeout(look, 12000); return () => clearTimeout(t);
   }, []);
