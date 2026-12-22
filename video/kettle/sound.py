@@ -1,6 +1,6 @@
 """All sound made here, laid on a 12 s circle so the loop has no seam -> out/mix.wav"""
 import numpy as np, clock as T
-from scipy.signal import butter, sosfilt, sosfiltfilt, resample_poly
+from scipy.signal import butter, sosfilt, fftconvolve
 from scipy.io import wavfile
 SR = 48000; N = SR*12; r = np.random.default_rng(8); t = np.arange(N)/SR; sm = T.sm; out = np.zeros((N, 2))
 def noise(lo, hi, beta=0., seed=None):                          # circular by construction
@@ -14,7 +14,7 @@ for a, b, k in T.BOILS:
     g = db({.85: -4, 1.: -1.5, 1.3: 2.5}[k])
     up = wrap(lambda x: sm(a+.02, a+1.5, x)*(1-sm(b, b+.55, x))); roll = wrap(lambda x: sm(a+.5, a+1.9, x)*(1-sm(b, b+.35, x))); steam = wrap(lambda x: sm(a+.35, a+1.3, x)*(1-sm(b, b+.7, x)))
     lump = 1+.38*noise(2, 9)*1.; lump = np.clip(lump, .15, 2.6); kn = np.clip(1+.55*noise(5, 22), 0, 3)
-    out += (st(45, 190, 1.6, .3)*(.115*up**1.5*lump)[:, None]+st(180, 850, 1., .4)*(.075*roll*lump*kn)[:, None]+st(900, 3800, .8, .6)*(.017*roll*kn)[:, None]+st(2600, 9000, .6, .7)*(.011*steam)[:, None])*g
+    out += (st(45, 190, 1.6, .3)*(.075*up**1.5*lump)[:, None]+st(180, 850, 1., .4)*(.075*roll*lump*kn)[:, None]+st(900, 3800, .8, .6)*(.017*roll*kn)[:, None]+st(2600, 9000, .6, .7)*(.011*steam)[:, None])*g
     L = b-a; n = int(150*L*k)                                   # single bubbles: short falling-to-rising blips
     for _ in range(n):
         at = a+.5+(L-.45)*r.random()**.8; f0 = r.uniform(170, 620); d = r.uniform(.018, .06); x = np.arange(int(d*SR))/SR; put(np.sin(2*np.pi*(f0*x+f0*.45*x*x/d))*np.exp(-x/d*4.5)*np.minimum(1, x*700), at, .040*g*r.random()**1.6*float(sm(a+.4, a+1.7, at)), r.uniform(-.35, .1))
@@ -25,8 +25,8 @@ def click(up=True, seed=0):
         i = int(d*SR); z = x[:n-i]; y[i:] += A*(sum(a*np.sin(2*np.pi*f*q.uniform(.97, 1.03)*z+q.random()*3)*np.exp(-k*z) for f, k, a in P)+.8*q.standard_normal(n-i)*np.exp(-z*1500))
     y = sosfilt(butter(2, 7500 if up else 3800, fs=SR, output='sos'), y); return y/np.abs(y).max()
 room = np.exp(-np.arange(int(.35*SR))/SR*17)*r.standard_normal(int(.35*SR)); room = sosfilt(butter(2, [250, 4200], 'band', fs=SR, output='sos'), room); room /= np.sqrt((room**2).sum())
-wet = lambda y, a=.10: np.r_[y, np.zeros(len(room)-1)]+a*np.convolve(y, room)
-for i, (a, b, k) in enumerate(T.BOILS): put(wet(click(True, 10+i)), b, .52, -.30); put(wet(click(False, 20+i)), a % 12, .17, -.30)
+wet = lambda y, a=.10: np.r_[y, np.zeros(len(room)-1)]+a*fftconvolve(y, room)
+for i, (a, b, k) in enumerate(T.BOILS): put(wet(click(True, 10+i)), b, 1.05*(1, 1, 1.7)[i], -.30); put(wet(click(False, 20+i)), a % 12, .26, -.30)
 # ---- mug on wood, lid on steel: only while they move
 for f in T.SHAKY:
     s = T.shake(f/24)
