@@ -11,6 +11,7 @@ import Player from "./Player";
 import { Echo, EchoMark, useEchoes } from "./Echo";
 import { oncePerEcho } from "./recurrence";
 import { offerUndo } from "./Undo";
+import Swipe, { SWIPED } from "./Swipe";
 import { StepOut } from "./Reminders";
 
 const clock = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
@@ -72,8 +73,10 @@ export default function ReviewScreen() {
           : ideas.length ? "Nothing waiting." : "Ideas come back here a day after you record them."}
       </p>
 
+      {current && !planNote && !localStorage.getItem(SWIPED) && <p className="muted small swipe-tip">Swipe right to start it, left to drop it.</p>}
       {current && (
         <article className="rv-card" key={current.id}>
+          <Swipe off={!!planNote} next={due.length > 1 && !planNote ? displayTitle(due[1]) : undefined}>
           {current.decision === "park" && !planNote && <p className="rv-back">Saved for later on {date(current.decidedAt ?? current.createdAt)} · back for another look</p>}
           <h2 className="rv-title">{displayTitle(current)}</h2>
           <p className="muted small">{date(current.createdAt)}{!current.noAudio && ` · ${clock(current.durationMs)}`} · {topicName(current.topicId)}</p>
@@ -85,6 +88,7 @@ export default function ReviewScreen() {
           {(current.idea || current.why) && <p className="rv-old">{current.idea}{current.why ? ` ${current.why}` : ""}</p>}
           <AddOnList parent={current} />
           <AddOnButtons parent={current} />
+          </Swipe>
 
           {planNote ? (
             <>
