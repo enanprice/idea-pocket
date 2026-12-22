@@ -12,8 +12,8 @@ def light_mix(t, sky, sun, lamp):
     return s, k*SUN*c, T.lamp(t)*LAMP*lc
 def base(t, sky, sun, lamp): a, b, c = light_mix(t, sky, sun, lamp); return (sky*a+sun*b+(lamp*c if lamp is not None else 0)).astype('f4')
 def steam(x, t, m):
-    a, b, c = light_mix(t, None, None, None); m = np.stack([zoom(q.astype('f4'), 2, order=1, grid_mode=True, mode='nearest') for q in m]); m = np.stack([G(q, .8) for q in m]); tr = np.exp(-m[0]*SIG)[..., None]
-    return x*tr+(1-tr)*a*.030+m[1][..., None]*SIG*b*2.6+m[2][..., None]*SIG*c*.10
+    a, b, c = light_mix(t, None, None, None); m = np.stack([zoom(q.astype('f4'), 2, order=1, grid_mode=True, mode='nearest') for q in m]); m = np.stack([G(q, .8) for q in m]); e = 1e-3; m[1] = .35*m[1]+.65*m[0]*G(m[1], 22)/(G(m[0], 22)+e); tr = np.exp(-m[0]*SIG)[..., None]
+    return x*tr+(1-tr)*a*.030+m[1][..., None]*SIG*b*1.5+m[2][..., None]*SIG*c*.75
 def drift(t):                                                   # someone holding their breath: whole cycles only, so it loops
     w = 2*np.pi*t/12; return 5.2*np.sin(w+.4)+2.6*np.sin(3*w+2)+1.1*np.sin(7*w+.9)+.5*np.sin(17*w), 4.4*np.sin(2*w+1.1)+2.1*np.sin(5*w+.3)+.9*np.sin(9*w+4)+.45*np.sin(19*w+1), .0007*np.sin(2*w+2.2)+.0004*np.sin(5*w)
 def lens(x, t):

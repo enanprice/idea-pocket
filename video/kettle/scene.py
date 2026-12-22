@@ -169,7 +169,7 @@ def kettle():
     pl = plastic('socket', (.68, .665, .62), .28, .00002); cx, cz = .2190, .1700; box('plate', (cx-.043, WALL-.0135, cz-.043), (cx+.043, WALL-.003, cz+.043), pl, .0042, 5).rotation_euler = (0, .012, 0)
     for sx in (-.0302, .0302): lathe('screw', rnd([(0, .0), (.0034, 0), (.0032, .0009), (0, .0013)], .0004), st, 32, loc=(cx+sx, WALL-.0133, cz), rot=(math.pi/2, 0, 0))
     box('rocker', (cx+.0115, WALL-.0172, cz+.016), (cx+.0235, WALL-.012, cz+.033), pl, .0013, 3).rotation_euler = (0, 0, 0); box('neon', (cx+.0125, WALL-.0174, cz+.0295), (cx+.0225, WALL-.014, cz+.0325), plastic('neon', (.45, .03, .02), .3), .0004)
-    box('plug', (cx-.0250, WALL-.0215, cz-.0390), (cx+.0240, WALL-.0135, cz+.0095), blk, .0035, 5).rotation_euler = (0, .02, 0); box('plug', (cx-.0185, WALL-.0400, cz-.0365), (cx+.0175, WALL-.0190, cz+.0015), blk, .0080, 6).rotation_euler = (.10, .02, 0); box('plug', (cx-.0120, WALL-.0400, cz-.0160), (cx+.0110, WALL-.0385, cz-.0050), plastic('fuse', (.02, .02, .021), .55), .0006).rotation_euler = (.10, .02, 0); lathe('strain', rnd([(0, 0), (.0062, 0), (.0046, -.016), (.0036, -.017)], .001), blk, 32, loc=(cx, WALL-.0290+.0, cz-.036))
+    box('plug', (cx-.0250, WALL-.0215, cz-.0390), (cx+.0240, WALL-.0135, cz+.0095), blk, .0035, 5).rotation_euler = (0, .02, 0); box('plug', (cx-.0185, WALL-.0400, cz-.0365), (cx+.0175, WALL-.0190, cz+.0015), blk, .0080, 6); box('plug', (cx-.0120, WALL-.0400, cz-.0160), (cx+.0110, WALL-.0385, cz-.0050), plastic('fuse', (.02, .02, .021), .55), .0006); lathe('strain', rnd([(0, 0), (.0062, 0), (.0046, -.016), (.0036, -.017)], .001), blk, 32, loc=(cx, WALL-.0290+.0, cz-.036))
 
 # ---------------------------------------------------------------- mug, teabag, crumbs
 def mug():
