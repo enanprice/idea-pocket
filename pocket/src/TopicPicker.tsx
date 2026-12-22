@@ -6,6 +6,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { addTopic, db, editNote, type Note, type Topic } from "./db";
 import { topicColours } from "./topicColors";
 import { requestSync } from "./syncManager";
+import { useSheet } from "./useSheet";
 
 export const LAST_TOPIC = "pocket-last-topic";
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -14,6 +15,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { note: Note; heard?: string; onDone: (topicId: string | null) => void; onUndo: () => void; moving?: boolean }) {
   const topics = useLiveQuery(() => db.topics.toArray(), [], [] as Topic[]);
   const colours = useMemo(() => topicColours(topics), [topics]);
+  const ref = useSheet<HTMLDivElement>(() => (moving ? onUndo() : onDone(note.topicId))); // Escape never deletes: the idea stays where it is
   const [q, setQ] = useState("");
   const [subFor, setSubFor] = useState<string | null>(null);
   const [subName, setSubName] = useState("");
@@ -37,14 +39,17 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
   const said = (heard || note.transcript || "").replace(/\s+/g, " ").trim();
 
   return createPortal(
-    <div className="picker" role="dialog" aria-modal="true" aria-labelledby="picker-h">
+    <div className="picker" ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="picker-h">
       <div className="picker-in">
         {!moving && <p className="picker-saved">Saved</p>}
         <h2 id="picker-h" className="picker-h">{moving ? "Move to…" : "Where does it go?"}</h2>
         {said && <p className="picker-said">“{said.length > 140 ? said.slice(0, 140) + "…" : said}”</p>}
 
         <input className="field picker-q" type="search" enterKeyHint="done" placeholder={topics.length ? "Find or name a topic" : "Name a topic, e.g. Music"} value={q} onChange={e => setQ(e.target.value)}
-          onKeyDown={e => { if (e.key === "Enter" && q.trim() && !exact) create(q) }} aria-label="Find or make a topic" />
+          onKeyDown={e => { if (e.key !== "Enter" || !q.trim()) return;
+            // Enter picks the topic you mean if there's only one it could be; it only makes a new one when nothing matches
+            const same = topics.filter(t => fold(t.name) === f), like = same.length ? same : topics.filter(match);
+            if (like.length === 1) pick(like[0].id); else if (!like.length) create(q) }} aria-label="Find or make a topic" />
         {q.trim() && !exact && <button className="picker-new" onClick={() => create(q)}>+ New topic “{q.trim()}”</button>}
 
         <ul className="picker-list">
@@ -55,7 +60,7 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
                   <span className="dot" aria-hidden="true" />{m.name}
                   {m.id === lastMain && <small>last used</small>}
                 </button>
-                <button className="picker-addsub" aria-label={`New subtopic in ${m.name}`} onClick={() => { setSubFor(subFor === m.id ? null : m.id); setSubName("") }}>+ sub</button>
+                <button className="picker-addsub" aria-label={`New subtopic in ${m.name}`} onClick={() => { setSubFor(subFor === m.id ? null : m.id); setSubName("") }}>+ Subtopic</button>
               </div>
               {(subsOf(m.id).length > 0 || subFor === m.id) && (
                 <div className="picker-subs">
@@ -76,7 +81,7 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
 
         <button className="picker-float" onClick={() => pick(null)}>
           <span className="float-dot" aria-hidden="true" />
-          <span>Leave it floating, no topic</span>
+          <span>No topic</span>
         </button>
         <button className="linkish picker-undo" onClick={onUndo}>{moving ? "Cancel" : note.noAudio ? "Delete this idea" : "Delete this recording"}</button>
       </div>

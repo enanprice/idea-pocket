@@ -18,9 +18,9 @@ export function buildWeb(notes: Note[], topics: DbTopic[], pairs: Pair[], groups
   // Living ideas only (dropped ones stay in the Library), one dot per idea even if you said it five times.
   // Recordings that were never written out still count: with no AI and no phone writing-out, that's every idea.
   const seen = new Set<string>();
-  const ideas = notes.filter(n => !n.replyTo && n.decision !== "kill").sort((a, b) => b.createdAt - a.createdAt)
-    .filter(n => { const k = groups.get(n.id)?.[0].id ?? n.id; if (seen.has(k)) return false; seen.add(k); return true })
-    .slice(0, MAX_IDEAS);
+  const living = notes.filter(n => !n.replyTo && n.decision !== "kill").sort((a, b) => b.createdAt - a.createdAt)
+    .filter(n => { const k = groups.get(n.id)?.[0].id ?? n.id; if (seen.has(k)) return false; seen.add(k); return true });
+  const ideas = living.slice(0, MAX_IDEAS);
   const rep = new Map<string, string>(); // any mention -> the dot that stands for it
   for (const n of ideas) for (const m of groups.get(n.id) || [n]) rep.set(m.id, n.id);
   const known = new Set(topics.map(t => t.id));
@@ -88,6 +88,6 @@ export function buildWeb(notes: Note[], topics: DbTopic[], pairs: Pair[], groups
       createdAt: n.createdAt, lengthMs: n.noAudio ? 0 : n.durationMs, said: groups.get(n.id)?.length || 1, verdict: n.decision, step: n.nextStep, why: n.why,
       addOns: addOns.get(n.id) || []
     })),
-    links, constellations
+    links, constellations, ...(living.length > ideas.length ? { hidden: living.length - ideas.length } : {})
   };
 }

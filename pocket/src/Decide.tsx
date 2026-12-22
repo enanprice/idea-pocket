@@ -1,7 +1,7 @@
 // Step 5 pieces used by both Review and the Library's note view:
 //  - Decide: the three choices (Start it / Later / Drop it) and, for Start it, the first small step.
 //  (Adding more to an idea, by voice or in writing, is in AddOns.tsx.)
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { db, decide, editNote, PARK_FOR, type Decision, type Note } from "./db";
 import { requestSync, useSyncState } from "./syncManager";
 import { suggestNextStep } from "./cloud";
@@ -66,7 +66,12 @@ export function NextStep({ note, onDone, inReview }: { note: Note; onDone?: () =
     setBusy(true); setErr("");
     try { setText(await suggestNextStep(note.id)) } catch (e) { setErr((e as Error)?.message || String(e)) } finally { setBusy(false) }
   };
-  const save = async () => { await editNote(db, note.id, { nextStep: text }); requestSync(); onDone?.() };
+  const put = async () => { await editNote(db, note.id, { nextStep: text }); requestSync() };
+  const save = async () => { dropped.current = true; await put(); onDone?.(); dropped.current = false };
+  // Leaving with a half-typed step keeps it; only Skip or Cancel throws it away.
+  const dropped = useRef(false), leaving = useRef(() => {});
+  leaving.current = () => { if (!dropped.current && text.trim() && text !== (note.nextStep || "")) put() };
+  useEffect(() => () => leaving.current(), []);
   return (
     <form className="next" onSubmit={e => { e.preventDefault(); save() }}>
       <label className="next-label" htmlFor={"ns-" + note.id}>First small step</label>
@@ -75,7 +80,7 @@ export function NextStep({ note, onDone, inReview }: { note: Note; onDone?: () =
       <div className="row">
         <button className="btn primary">{inReview ? "Save and next" : "Save step"}</button>
         <button type="button" className="btn" onClick={ask} disabled={!canAsk || busy}>{busy ? "Thinking…" : "Suggest one"}</button>
-        {onDone && <button type="button" className="linkish" onClick={onDone}>{inReview ? "Skip" : "Cancel"}</button>}
+        {onDone && <button type="button" className="linkish" onClick={() => { dropped.current = true; onDone() }}>{inReview ? "Skip" : "Cancel"}</button>}
       </div>
       {why && <p className="muted small">{why}</p>}
     </form>

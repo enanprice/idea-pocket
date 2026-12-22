@@ -1,19 +1,28 @@
 // The app shell: five screens and a bottom bar. No router, just a remembered tab.
-import { lazy, memo, Suspense, useEffect, useState } from "react";
+import { Component, type ReactNode, lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import RecordScreen from "./RecordScreen";
 import SettingsScreen from "./SettingsScreen";
 import LibraryScreenRaw from "./LibraryScreen";
 const LibraryScreen = memo(LibraryScreenRaw); // kept built while hidden: only its own data redraws it, not tab taps
 import ReviewScreen from "./ReviewScreen";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, isDue } from "./db";
+import { db, isDue, recoverDrafts } from "./db";
 import { EchoesProvider, useLiveEchoes } from "./Echo";
 import { compareLocally, oncePerEcho } from "./recurrence";
 import { runOldImport } from "./importOld";
+import { say, UndoToast } from "./Undo";
+import { active } from "./recorder";
 import { useAutoColours } from "./topicColors";
 
 // The 3D web is big (it brings a 3D engine), so it only loads the first time you open its tab.
 const RealWeb = lazy(() => import("./web/RealWeb"));
+
+// If the 3D view breaks, only that tab shows a message; the rest of the app carries on.
+class Guard extends Component<{ children: ReactNode }, { bad: boolean }> {
+  state = { bad: false };
+  static getDerivedStateFromError() { return { bad: true } }
+  render() { return this.state.bad ? <div className="web-loading"><p>The web couldn't open.<br /><button className="btn" onClick={() => location.reload()}>Try again</button></p></div> : this.props.children }
+}
 
 type Tab = "record" | "library" | "web" | "review" | "settings";
 const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -46,10 +55,33 @@ export default function App() {
   const due = oncePerEcho(dueNotes, echoes).length; // an idea said three times counts once
   useAutoColours(useLiveQuery(() => db.topics.toArray(), [])); // "Colour topics by meaning", for topics made since
   useEffect(() => { localStorage.setItem("pocket-tab", tab) }, [tab]);
+  // A recording cut off last time (the app was closed or crashed) is rescued whichever screen you open on.
+  // One still growing a few seconds ago may be running in another tab, so look again shortly.
+  const [rescued, setRescued] = useState(0);
+  useEffect(() => {
+    const look = () => recoverDrafts(db, [...active][0], 8000).then(n => { if (n.length) { setRescued(r => r + n.length); say("Rescued a recording that got cut off. It's in your Library.") } }).catch(() => {});
+    look(); const t = setTimeout(look, 12000); return () => clearTimeout(t);
+  }, []);
+  // The Library remembers how far down you were; every other screen starts at the top.
+  const libraryAt = useRef(0);
+  useLayoutEffect(() => {
+    if (tab !== "library") { scrollTo(0, 0); return }
+    scrollTo(0, libraryAt.current);
+    const on = () => { libraryAt.current = scrollY };
+    addEventListener("scroll", on, { passive: true }); return () => removeEventListener("scroll", on);
+  }, [tab]);
+  // Anything that unfolds near the bottom slides up into view instead of opening behind the tab bar.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e.target as Element).closest?.("summary")?.parentElement as HTMLDetailsElement | undefined;
+      if (d) requestAnimationFrame(() => d.open && d.scrollIntoView({ block: d.offsetHeight > innerHeight * 0.7 ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    };
+    document.addEventListener("click", on); return () => document.removeEventListener("click", on);
+  }, []);
   const [seen, setSeen] = useState(() => new Set<Tab>([tab]));
   if (!seen.has(tab)) setSeen(new Set(seen).add(tab));
   // Build the Library out of sight soon after opening, so its first visit is as quick as the rest.
-  useEffect(() => { const t = setTimeout(() => setSeen(s => s.has("library") ? s : new Set(s).add("library")), 2000); return () => clearTimeout(t) }, []);
+  useEffect(() => { const t = setTimeout(() => setSeen(s => s.has("library") ? s : new Set(s).add("library")), 2000), w = setTimeout(() => import("./web/RealWeb").catch(() => {}), 4500); return () => { clearTimeout(t); clearTimeout(w) } }, []);
   // First time this version opens: bring across notes from the old Idea Pocket, if this phone has any.
   useEffect(() => { if (!localStorage.getItem("pocket-old-import")) runOldImport().catch(() => {}) }, []);
   useEffect(() => { compareLocally(db).catch(() => {}) }, []); // free repeat-spotting for anything not compared yet
@@ -65,18 +97,19 @@ export default function App() {
       {/* The web and the Library stay built once opened (just hidden), so going back to them is instant. */}
       {seen.has("web") && (
         <div className="web-tab" hidden={tab !== "web"}>
-          <Suspense fallback={<p className="web-loading">Opening your web…</p>}>
+          <Guard><Suspense fallback={<p className="web-loading">Opening your web…</p>}>
             <RealWeb active={tab === "web"} />
-          </Suspense>
+          </Suspense></Guard>
         </div>
       )}
       <main className="screen" hidden={tab === "web"}>
         {!online && <p className="offline">No signal. Everything still works on this phone.</p>}
-        {tab === "record" && <RecordScreen />}
+        {tab === "record" && <RecordScreen rescued={rescued} onSeen={() => setRescued(0)} />}
         {seen.has("library") && <div hidden={tab !== "library"}><LibraryScreen /></div>}
         {tab === "review" && <ReviewScreen />}
         {tab === "settings" && <SettingsScreen />}
       </main>
+      <UndoToast />
       <nav className="tabs" aria-label="Screens">
         {TABS.map(t => (
           <button key={t.id} className="tab" aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>

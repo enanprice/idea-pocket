@@ -45,7 +45,7 @@ export function RemindersCard() {
 
   const blocked = isIOS() && !isStandalone() ? "Add Twiceover to your Home Screen first (see above). iPhone only sends notifications to Home Screen apps."
     : !pushSupported() ? "This browser can't show notifications."
-    : !sync.configured || !sync.signedIn ? "Sign in under Backup first: reminders are sent by your Supabase server."
+    : !sync.configured || !sync.signedIn ? "Sign in under Backup first: reminders are sent by Twiceover's server."
     : null;
 
   return (

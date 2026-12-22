@@ -3,9 +3,10 @@
 import { Echo, useEchoes } from "./Echo";
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { addWritten, db, deleteNote, recoverDrafts, saveRecording, topicPath, type Note } from "./db";
+import { addWritten, countWaiting, db, saveRecording, topicPath, type Note } from "./db";
 import TopicPicker from "./TopicPicker";
-import { MAX_MS, micErrorMessage, VoiceRecorder, WARN_MS } from "./recorder";
+import { deleteWithUndo, say } from "./Undo";
+import { type Finished, MAX_MS, micErrorMessage, VoiceRecorder, WARN_MS } from "./recorder";
 import { LiveWords, phoneWordsOn, speechAvailable } from "./speech";
 import { compareLocally } from "./recurrence";
 import { AI_OFF } from "./sync";
@@ -14,52 +15,70 @@ import { requestSync, useSyncState } from "./syncManager";
 type Phase = "idle" | "starting" | "recording" | "saving";
 const clock = (ms: number) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` };
 
-export default function RecordScreen() {
+const DRAFT = "pocket-writing"; // what you're typing, kept until you save or cancel
+
+export default function RecordScreen({ rescued, onSeen }: { rescued: number; onSeen: () => void }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [ms, setMs] = useState(0);
   const [level, setLevel] = useState(0);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<Note | null>(null);
-  const [rescued, setRescued] = useState(0);
   const [picking, setPicking] = useState<{ note: Note; heard: string } | null>(null);
   const rec = useRef<VoiceRecorder | null>(null);
   const live = useRef<LiveWords | null>(null);
   const [heard, setHeard] = useState("");
   const finishing = useRef(false);
-  const [writing, setWriting] = useState(false); // typing instead of talking: for places where saying it out loud is awkward
-  const [text, setText] = useState("");
+  const here = useRef(true);
+  const [unsaved, setUnsaved] = useState<{ f: Finished; words: string } | null>(null); // couldn't be stored: held here so it isn't lost
+  const [writing, setWriting] = useState(() => !!localStorage.getItem(DRAFT)); // typing instead of talking: for places where saying it out loud is awkward
+  const [text, setTextOnly] = useState(() => localStorage.getItem(DRAFT) || "");
+  const setText = (t: string) => { setTextOnly(t); try { t ? localStorage.setItem(DRAFT, t) : localStorage.removeItem(DRAFT) } catch { /* full: it's still on screen */ } };
 
   const topics = useLiveQuery(() => db.topics.toArray(), [], []);
   const count = useLiveQuery(() => db.notes.filter(n => !n.replyTo).count(), [], 0); // ideas, not voice replies
-  const waiting = useLiveQuery(() => db.notes.where("status").equals("local").count(), [], 0);
+  const waiting = useLiveQuery(() => countWaiting(db), [], 0);
   const sync = useSyncState();
-  const topicName = (id: string | null) => (id && topics.some(t => t.id === id) ? topicPath(topics, id) : "No topic · floating");
+  const topicName = (id: string | null) => (id && topics.some(t => t.id === id) ? topicPath(topics, id) : "No topic");
 
   // On open: rescue any recording that was cut off last time.
-  useEffect(() => { recoverDrafts(db).then(n => n.length && setRescued(n.length)).catch(() => {}) }, []);
 
   const finish = async () => {
     const r = rec.current; if (!r || finishing.current) return;
     finishing.current = true; setPhase("saving");
+    let f: Finished | undefined, words = "";
     try {
-      const f = await r.stop();
-      const words = await live.current?.finish().catch(() => "") ?? "";
-      const note = await saveRecording(db, { ...f, topicId: null, words });
-      setSaved(note); setPicking({ note, heard: words });
-      requestSync(); // upload it now if there's signal
-      compareLocally(db).catch(() => {}); // free repeat-spotting, no signal needed
+      f = await r.stop();
+      words = await live.current?.finish().catch(() => "") ?? "";
+      await keep(f, words);
+      if (!here.current) say("Recording saved in your Library");
       // Ask the phone not to clear Twiceover's storage when space runs low. Safari may say no; it's still saved.
       navigator.storage?.persist?.().catch(() => {});
     } catch (e) {
-      setError("Couldn't save that one: " + ((e as Error)?.message || e) + ". If the app is reopened, Twiceover will try to rescue it.");
+      if (f) { setUnsaved({ f, words }); setError("This phone has no room to save that recording. It's still here for now: don't close the app. Free some space and try again, or send the recording somewhere safe.") }
+      else setError("Couldn't save that one: " + ((e as Error)?.message || e));
     } finally { rec.current = null; live.current = null; finishing.current = false; setPhase("idle"); setLevel(0); setHeard("") }
   };
 
+  const keep = async (f: Finished, words: string) => {
+    const note = await saveRecording(db, { ...f, topicId: null, words });
+    setUnsaved(null); setError(""); setSaved(note); setPicking({ note, heard: words });
+    requestSync(); // upload it now if there's signal
+    compareLocally(db).catch(() => {}); // free repeat-spotting, no signal needed
+  };
+  const sendAway = async (f: Finished) => {
+    const file = new File([f.blob], `Twiceover recording.${/mp4/.test(f.mime) ? "m4a" : "webm"}`, { type: f.mime.split(";")[0] });
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }).catch(() => {}); return }
+    const url = URL.createObjectURL(file); Object.assign(document.createElement("a"), { href: url, download: file.name }).click(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+
   const start = async () => {
-    setError(""); setSaved(null); setPicking(null); setRescued(0); setMs(0); setPhase("starting");
-    const r = new VoiceRecorder(db, null, { onTick: setMs, onLevel: setLevel, onLimit: () => finish() });
+    if (unsaved && !confirm("Your last recording isn't saved yet. Record a new one and lose it?")) return;
+    setUnsaved(null); setError(""); setSaved(null); setPicking(null); onSeen(); setMs(0); setPhase("starting");
+    const r = new VoiceRecorder(db, null, { onTick: setMs, onLevel: setLevel, onLimit: () => finish(), onCut: () => finish(),
+      onNoRoom: () => setError("This phone is almost out of space, so this recording has no safety copy. Save it soon.") });
     try {
-      await r.start(); rec.current = r; setPhase("recording");
+      await r.start(); if (!here.current) { await r.cancel(); return } // left before the mic was ready
+      rec.current = r; setPhase("recording");
       // Free writing-out, started only once the recording is safely running, so it can never stop a recording happening.
       if (phoneWordsOn() && speechAvailable()) { const w = new LiveWords(setHeard); if (w.start()) live.current = w }
     }
@@ -67,14 +86,17 @@ export default function RecordScreen() {
   };
 
   const saveWritten = async () => {
-    if (!text.trim()) return;
-    const note = await addWritten(db, null, text);
-    setText(""); setWriting(false); setError(""); setRescued(0);
+    if (!text.trim() || finishing.current) return;
+    finishing.current = true; let note: Note;
+    try { note = await addWritten(db, null, text) }
+    catch { setError("Couldn't save that: this phone may be out of space. Your words are still here."); return }
+    finally { finishing.current = false }
+    setText(""); setWriting(false); setError(""); onSeen();
     setSaved(note); setPicking({ note, heard: note.transcript || "" });
     requestSync(); compareLocally(db).catch(() => {});
   };
 
-  const cancel = async () => { const r = rec.current; rec.current = null; live.current?.cancel(); live.current = null; setHeard(""); await r?.cancel(); setPhase("idle"); setLevel(0); setMs(0) };
+  const cancel = async () => { if (ms > 3000 && !confirm("Throw this recording away?")) return; const r = rec.current; rec.current = null; live.current?.cancel(); live.current = null; setHeard(""); await r?.cancel(); setPhase("idle"); setLevel(0); setMs(0) };
 
   // iPhones cut the mic when you leave the app, so save what you've got the moment that happens.
   useEffect(() => {
@@ -82,6 +104,10 @@ export default function RecordScreen() {
     document.addEventListener("visibilitychange", onHide); addEventListener("pagehide", onHide);
     return () => { document.removeEventListener("visibilitychange", onHide); removeEventListener("pagehide", onHide) };
   });
+
+  // Leaving this screen mid-recording saves it too, and lets go of the mic.
+  const finishNow = useRef(finish); finishNow.current = finish;
+  useEffect(() => { here.current = true; return () => { here.current = false; if (rec.current) finishNow.current() } }, []);
 
   const recording = phase === "recording", busy = phase === "starting" || phase === "saving";
   const left = MAX_MS - ms;
@@ -93,7 +119,8 @@ export default function RecordScreen() {
       {writing ? (
         <form className="rec-main rec-write" onSubmit={e => { e.preventDefault(); saveWritten() }}>
           <textarea className="field" rows={5} autoFocus maxLength={4000} placeholder="Write your idea" aria-label="Write your idea" value={text} onChange={e => setText(e.target.value)} />
-          <div className="row"><button className="btn primary" disabled={!text.trim()}>Save</button><button type="button" className="linkish" onClick={() => { setWriting(false); setText("") }}>Cancel</button></div>
+          {text.length > 3500 && <p className="muted small">{text.length >= 4000 ? "That's the most one idea can hold (4,000 letters). Anything past it isn't kept." : `${4000 - text.length} letters left`}</p>}
+          <div className="row"><button className="btn primary" disabled={!text.trim()}>Save</button><button type="button" className="linkish" onClick={() => { if (text.trim().length > 20 && !confirm("Throw these words away?")) return; setWriting(false); setText("") }}>Cancel</button></div>
         </form>
       ) : <div className="rec-main">
         <button
@@ -115,20 +142,21 @@ export default function RecordScreen() {
 
       <div className="rec-foot">
         {error && <p className="rec-error" role="alert">{error}</p>}
+        {unsaved && <div className="row"><button className="btn primary" onClick={() => keep(unsaved.f, unsaved.words).catch(() => setError("Still no room. Free some space, or send the recording somewhere safe."))}>Try again</button><button className="btn" onClick={() => sendAway(unsaved.f)}>Send it somewhere</button></div>}
         {rescued > 0 && <p className="rec-rescued">Rescued {rescued} recording{rescued > 1 ? "s" : ""} that got cut off last time. {rescued > 1 ? "They're" : "It's"} saved.</p>}
-        {saved && !recording && !picking && <SavedCard note={saved} topic={topicName(saved.topicId)} onMove={() => setPicking({ note: saved, heard: "" })} onUndo={async () => { await deleteNote(db, saved.id); setSaved(null) }} />}
+        {saved && !recording && !picking && <SavedCard note={saved} topic={topicName(saved.topicId)} onMove={() => setPicking({ note: saved, heard: "" })} onDelete={async () => { await deleteWithUndo(saved.id); setSaved(null) }} />}
         <p className="rec-count">
           {count === 0 ? "No ideas yet" : `${count} idea${count > 1 ? "s" : ""}`}
           {count > 0 && sync.configured && sync.signedIn && (waiting ? ` · ${waiting} waiting to upload` : " · all backed up")}
         </p>
       </div>
-      {picking && <TopicPicker note={picking.note} heard={picking.heard} onDone={id => { setSaved(s => (s ? { ...s, topicId: id } : s)); setPicking(null) }} onUndo={async () => { await deleteNote(db, picking.note.id); setSaved(null); setPicking(null) }} />}
+      {picking && <TopicPicker note={picking.note} heard={picking.heard} onDone={id => { setSaved(s => (s ? { ...s, topicId: id } : s)); setPicking(null) }} onUndo={async () => { await deleteWithUndo(picking.note.id); setSaved(null); setPicking(null) }} />}
     </section>
   );
 }
 
 // "Saved on this phone", with a play button so you can check it really kept your voice.
-function SavedCard({ note, topic, onUndo, onMove }: { note: Note; topic: string; onUndo: () => void; onMove: () => void }) {
+function SavedCard({ note, topic, onDelete, onMove }: { note: Note; topic: string; onDelete: () => void; onMove: () => void }) {
   const [playing, setPlaying] = useState(false);
   const live = useLiveQuery(() => db.notes.get(note.id), [note.id]);
   const sync = useSyncState();
@@ -156,7 +184,7 @@ function SavedCard({ note, topic, onUndo, onMove }: { note: Note; topic: string;
       <p className="saved-meta">{note.noAudio ? "written" : clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where} · back tomorrow</p>
       <div className="saved-row">
         {!note.noAudio && <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>}
-        <button className="undo" onClick={onUndo}>Undo</button>
+        <button className="undo" onClick={onDelete}>Delete</button>
       </div>
       {live && group && <Echo note={live} group={group} compact />}
       {(live?.status === "transcribed" || live?.transcript) && (

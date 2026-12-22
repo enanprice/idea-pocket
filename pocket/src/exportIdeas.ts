@@ -23,7 +23,9 @@ export function ideasAsText(notes: Note[], topics: Topic[], now = Date.now()): s
       if (n.doneAt) facts.push("first step done");
       out.push(facts.join(" · "), ``);
       const words = (n.transcript || "").trim();
-      out.push(words || (n.transcript === "" ? "(nothing heard)" : "(not written out yet)"), ``);
+      const old = [n.idea, n.why && `Why: ${n.why}`].filter(Boolean).join("\n\n"); // from the old Idea Pocket
+      if (words || !old) out.push(words || (n.transcript === "" ? "(nothing heard)" : "(not written out yet)"), ``);
+      if (old) out.push(old, ``);
       if (n.nextStep) out.push(`First step: ${n.nextStep}`, ``);
       for (const a of (addOns.get(n.id) || []).sort((x, y) => x.createdAt - y.createdAt))
         out.push(`> ${day(a.createdAt)}: ${(a.transcript || "").trim() || "(not written out yet)"}`, ``);

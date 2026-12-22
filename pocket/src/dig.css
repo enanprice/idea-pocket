@@ -1,27 +1,27 @@
 /* "Dig deeper": reads like a short printed brief. Garamond, hairline rules, numbered sources, plain charts. */
-.dig { --green: #86c09a; --ink: #e9e2d0; --muted: #9a9482; --faint: #6f6a5d; --line: #2c2820; --line2: #403a2f; --spark: #d9aa4e;
+.dig { --u: clamp(15px, 1rem, 25px); --green: #86c09a; --ink: #e9e2d0; --muted: #9a9482; --faint: #8f897a; --line: #2c2820; --line2: #403a2f; --spark: #d9aa4e;
   --serif: "Twiceover Garamond", "EB Garamond", Garamond, Georgia, serif;
   position: fixed; inset: 0; z-index: 40; overflow-y: auto; overscroll-behavior: contain; color: var(--ink); background: #100f0c;
-  font: 18px/1.5 var(--serif); animation: dig-in .22s ease both; }
+  font: calc(var(--u) * 1.059)/1.5 var(--serif); animation: dig-in .22s ease both; }
 .dig button { font: inherit; color: inherit; cursor: pointer; }
 .dig-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: max(10px, env(safe-area-inset-top)) 22px 8px; background: #100f0cf2; border-bottom: 1px solid var(--line); }
-.dig-back { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 17px; }
-.dig-kicker { font-size: 17px; letter-spacing: .06em; text-transform: none; font-variant-caps: all-small-caps; color: var(--muted); }
+.dig-back { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font-size: calc(var(--u) * 1.000); }
+.dig-kicker { font-size: calc(var(--u) * 1.000); letter-spacing: .06em; text-transform: none; font-variant-caps: all-small-caps; color: var(--muted); }
 .dig-in { max-width: 640px; margin: 0 auto; padding: 14px 22px calc(40px + env(safe-area-inset-bottom)); }
-.dig-title { margin: 6px 0 4px; font-size: 34px; font-weight: 400; line-height: 1.12; }
-.dig-sub { margin: 0 0 18px; color: var(--muted); font-size: 16px; font-style: italic; }
-.dig-muted { color: var(--muted); font-size: 16px; font-style: italic; }
+.dig-title { margin: 6px 0 4px; font-size: calc(var(--u) * 2.000); font-weight: 400; line-height: 1.12; }
+.dig-sub { margin: 0 0 18px; color: var(--muted); font-size: calc(var(--u) * 0.941); font-style: italic; }
+.dig-muted { color: var(--muted); font-size: calc(var(--u) * 0.941); font-style: italic; }
 
 .dig-intro { display: grid; gap: 14px; padding-top: 4px; }
 .dig-intro p { margin: 0; }
-.dig-go { justify-self: start; min-height: 46px; padding: 0 22px; border-radius: 3px; border: 1px solid var(--ink); background: var(--ink); color: #100f0c; font-size: 18px; }
-.dig-cost { color: var(--faint); font-size: 15px; font-style: italic; }
-.dig-blocked, .dig-err { margin: 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--spark); font-size: 16px; }
+.dig-go { justify-self: start; min-height: 46px; padding: 0 22px; border-radius: 3px; border: 1px solid var(--ink); background: var(--ink); color: #100f0c; font-size: calc(var(--u) * 1.059); }
+.dig-cost { color: var(--faint); font-size: calc(var(--u) * 0.882); font-style: italic; }
+.dig-blocked, .dig-err { margin: 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--spark); font-size: calc(var(--u) * 0.941); }
 .dig-err { border-color: #d0684f; }
 
 .dig-busy { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 40px 6px; }
-.dig-busy p { margin: 0; max-width: 34ch; font-size: 19px; font-style: italic; }
-.dig-busy .dig-muted { font-size: 16px; }
+.dig-busy p { margin: 0; max-width: 34ch; font-size: calc(var(--u) * 1.118); font-style: italic; }
+.dig-busy .dig-muted { font-size: calc(var(--u) * 0.941); }
 .dig-orbit { position: relative; width: 56px; height: 56px; margin-bottom: 10px; border-radius: 50%; border: 1px solid var(--line2); }
 .dig-orbit i { position: absolute; inset: 0; animation: dig-spin 2.4s linear infinite; }
 .dig-orbit i::after { content: ""; position: absolute; left: 50%; top: -3px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); }
@@ -29,47 +29,47 @@
 @keyframes dig-spin { to { transform: rotate(360deg) } }
 
 .dig-report section { padding: 18px 0 6px; border-top: 1px solid var(--line); }
-.dig-report h2 { margin: 0 0 10px; font-size: 17px; font-weight: 400; letter-spacing: .06em; text-transform: none; font-variant-caps: all-small-caps; color: var(--muted); }
-.dig-summary { margin: 0 0 20px; font-size: 21px; line-height: 1.45; }
-.dig-demo { margin: 0 0 14px; color: var(--spark); font-size: 15px; font-style: italic; }
+.dig-report h2 { margin: 0 0 10px; font-size: calc(var(--u) * 1.000); font-weight: 400; letter-spacing: .06em; text-transform: none; font-variant-caps: all-small-caps; color: var(--muted); }
+.dig-summary { margin: 0 0 20px; font-size: calc(var(--u) * 1.235); line-height: 1.45; }
+.dig-demo { margin: 0 0 14px; color: var(--spark); font-size: calc(var(--u) * 0.882); font-style: italic; }
 .dig-found, .dig-risks, .dig-qs { margin: 0 0 10px; padding: 0; list-style: none; display: grid; gap: 10px; }
 .dig-found li { padding-left: 14px; border-left: 1px solid var(--line2); }
-.ref { margin-left: 2px; color: var(--spark); font-size: 13px; text-decoration: none; vertical-align: super; line-height: 0; }
+.ref { margin-left: 2px; color: var(--spark); font-size: calc(var(--u) * 0.882); text-decoration: none; vertical-align: super; line-height: 0; }
 .ref::before { content: "["; } .ref::after { content: "]"; }
 .dig-similar { display: grid; margin-bottom: 10px; }
 .dig-card { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .dig-card:last-child { border-bottom: 0; }
-.dig-card b { font-weight: 400; font-size: 19px; }
-.dig-card p { margin: 2px 0 0; color: #c8c1ae; font-size: 17px; }
+.dig-card b { font-weight: 400; font-size: calc(var(--u) * 1.118); }
+.dig-card p { margin: 2px 0 0; color: #c8c1ae; font-size: calc(var(--u) * 1.000); }
 .dig-dirs { margin: 0 0 10px; padding: 0; list-style: none; counter-reset: d; display: grid; gap: 18px; }
 .dig-dirs li { counter-increment: d; position: relative; padding-left: 30px; }
-.dig-dirs li::before { content: counter(d, upper-roman) "."; position: absolute; left: 0; top: 1px; color: var(--muted); font-size: 16px; }
-.dig-dirs b { font-weight: 400; font-size: 20px; }
-.dig-dirs p { margin: 2px 0 0; color: #c8c1ae; font-size: 17px; }
+.dig-dirs li::before { content: counter(d, upper-roman) "."; position: absolute; left: 0; top: 1px; color: var(--muted); font-size: calc(var(--u) * 0.941); }
+.dig-dirs b { font-weight: 400; font-size: calc(var(--u) * 1.176); }
+.dig-dirs p { margin: 2px 0 0; color: #c8c1ae; font-size: calc(var(--u) * 1.000); }
 .dig-step span, .dig-check span { color: var(--green); font-style: italic; }
-.dig-use { margin-top: 6px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 16px; text-decoration: underline 1px; text-underline-offset: 4px; }
+.dig-use { margin-top: 6px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--muted); font-size: calc(var(--u) * 0.941); text-decoration: underline 1px; text-underline-offset: 4px; }
 .dig-use:disabled { color: var(--green); text-decoration: none; }
 .dig-risks li { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .dig-risks li:last-child { border-bottom: 0; }
 .dig-risks p { margin: 0; }
-.dig-check { margin-top: 4px !important; color: #c8c1ae; font-size: 17px; }
-.dig-qs li { font-size: 19px; font-style: italic; line-height: 1.4; padding-left: 14px; border-left: 1px solid #d9aa4e88; }
-.dig-sources { margin: 0; padding-left: 24px; display: grid; gap: 6px; font-size: 16px; }
+.dig-check { margin-top: 4px !important; color: #c8c1ae; font-size: calc(var(--u) * 1.000); }
+.dig-qs li { font-size: calc(var(--u) * 1.118); font-style: italic; line-height: 1.4; padding-left: 14px; border-left: 1px solid #d9aa4e88; }
+.dig-sources { margin: 0; padding-left: 24px; display: grid; gap: 6px; font-size: calc(var(--u) * 0.941); }
 .dig-sources a { color: var(--ink); text-decoration-color: #e9e2d055; text-underline-offset: 3px; }
-.dig-sources span { color: var(--faint); font-size: 14px; font-style: italic; margin-left: 4px; }
-.dig-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--faint); font-size: 15px; font-style: italic; }
-.dig .linkish { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); text-decoration: underline 1px; text-underline-offset: 4px; font-size: 16px; }
+.dig-sources span { color: var(--faint); font-size: calc(var(--u) * 0.882); font-style: italic; margin-left: 4px; }
+.dig-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--faint); font-size: calc(var(--u) * 0.882); font-style: italic; }
+.dig .linkish { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); text-decoration: underline 1px; text-underline-offset: 4px; font-size: calc(var(--u) * 0.941); }
 
 /* charts: plain, like a figure in a book */
 .chart { margin: 0 0 22px; }
-.chart-title { margin: 0 0 10px; font-size: 17px; }
+.chart-title { margin: 0 0 10px; font-size: calc(var(--u) * 1.000); }
 .chart-title span { color: var(--muted); font-style: italic; }
-.chart-note, .chart-change { margin: 8px 0 0; color: #c8c1ae; font-size: 16px; }
+.chart-note, .chart-change { margin: 8px 0 0; color: #c8c1ae; font-size: calc(var(--u) * 0.941); }
 .chart-change { color: var(--green); font-style: italic; }
-.chart-src { margin: 4px 0 0; color: var(--faint); font-size: 14px; font-style: italic; }
+.chart-src { margin: 4px 0 0; color: var(--faint); font-size: calc(var(--u) * 0.882); font-style: italic; }
 .chart-src a { color: var(--faint); }
 .bars { display: grid; gap: 8px; }
-.bar-row { display: grid; grid-template-columns: minmax(70px, 34%) 1fr auto; align-items: center; gap: 10px; font-size: 16px; }
+.bar-row { display: grid; grid-template-columns: minmax(70px, 34%) 1fr auto; align-items: center; gap: 10px; font-size: calc(var(--u) * 0.941); }
 .bar-label { color: #c8c1ae; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-track { height: 7px; background: #e9e2d00d; }
 .bar { display: block; height: 100%; background: #b8b09a; }

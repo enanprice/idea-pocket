@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CosmicScene } from "./scene";
 import { FLOAT, rootOf, type Constellation, type Idea, type Link, type Selection, type View, type WebData } from "./types";
 import DigDeeper from "../DigDeeper";
+import { Layer } from "../useSheet";
 import type { Report } from "../research";
 import "./web.css";
 
@@ -28,11 +29,15 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
   const host = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLElement>(null);
   const scene = useRef<CosmicScene | null>(null);
+  const cam = useRef<ReturnType<CosmicScene["where"]>>(undefined);
   const [sel, setSel] = useState<Selection | null>(null);
   const [view, setView] = useState<View>({ mode: "all" });
   const [digging, setDigging] = useState<DigTarget | null>(null);
   const [notice, setNotice] = useState<Constellation | null>(null);
   const [legend, setLegend] = useState(false);
+  const [broken, setBroken] = useState("");
+  const [tries, setTries] = useState(0);
+  const [away, setAway] = useState(false); // zoomed or turned away from the whole view: offer the way back
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
 
@@ -46,12 +51,18 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
 
   useEffect(() => {
     if (!host.current) return;
-    const s = new CosmicScene(host.current, data);
-    s.onPick = x => setSel(x);
-    scene.current = s; setSel(null); setNotice(null); setView({ mode: "all" });
+    let s: CosmicScene;
+    try { s = new CosmicScene(host.current, data, cam.current) } catch { host.current.replaceChildren(); setBroken("This phone can't draw the 3D view. Your ideas are all in the Library."); return }
+    setBroken("");
+    s.onLost = () => setBroken("The picture stopped. Your ideas are fine.");
+    s.onMove = () => setAway(true);
+    s.onPick = x => { if (x) setAway(true); setSel(x) };
+    scene.current = s; setSel(null); setNotice(null);
+    // A new idea redraws the web: stay in the view you had, looking from where you were.
+    if (view.mode === "topic" && !data.topics.some(t => t.id === view.id)) setView({ mode: "all" }); else if (view.mode !== "all") s.setView(view, false);
     if (top.current) s.setTop(top.current.offsetHeight);
-    return () => { s.dispose(); scene.current = null };
-  }, [data]);
+    return () => { cam.current = s.where(); s.dispose(); scene.current = null };
+  }, [data, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (scene.current) scene.current.paused = !active }, [active, data]); // hidden tab: stop drawing
   useEffect(() => {
     const el = top.current; if (!el) return;
@@ -74,10 +85,11 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
     return () => ro.disconnect();
   }, [sel]);
 
-  const go = (s: Selection | null) => { setSel(s); setNotice(null); scene.current?.select(s) };
-  const pickView = (v: View) => { setView(v); setSel(null); scene.current?.setView(v) };
-  const topicName = (id: string) => (id === FLOAT || id.startsWith(FLOAT) ? "Floating" : topic.get(id)?.name || "");
-  const pathOf = (i: Idea) => { if (i.topicId === FLOAT) return "Floating, no topic"; const t = topic.get(i.topicId); const p = t?.parentId ? topic.get(t.parentId) : null; return p ? `${p.name} › ${t!.name}` : t?.name || "" };
+  const go = (s: Selection | null) => { if (s) setAway(true); setSel(s); setNotice(null); scene.current?.select(s) };
+  const pickView = (v: View) => { setAway(false); setView(v); setSel(null); scene.current?.setView(v) };
+  const whole = () => { setSel(null); setAway(false); scene.current?.overview() };
+  const topicName = (id: string) => (id === FLOAT || id.startsWith(FLOAT) ? "No topic" : topic.get(id)?.name || "");
+  const pathOf = (i: Idea) => { if (i.topicId === FLOAT) return "No topic"; const t = topic.get(i.topicId); const p = t?.parentId ? topic.get(t.parentId) : null; return p ? `${p.name} › ${t!.name}` : t?.name || "" };
   const colorOf = (i?: Idea) => (i ? (i.topicId === FLOAT ? FLOAT_COLOR : topic.get(i.topicId)?.color) : undefined) || "#fff";
   const linksOf = (id: string) => data.links.filter(l => l.a === id || l.b === id);
   const other = (l: Link, id: string) => idea.get(l.a === id ? l.b : l.a)!;
@@ -88,9 +100,10 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
     const f = fold(q.trim()); if (!f) return [];
     const words = f.split(/\s+/);
     return data.ideas.map(i => {
-      const title = fold(i.title), body = fold([i.idea, ...(i.addOns || []).map(a => a.text), pathOf(i)].join(" "));
-      if (!words.every(w => title.includes(w) || body.includes(w))) return null;
-      return { i, score: words.filter(w => title.includes(w)).length * 10 + (i.createdAt || 0) / 1e13 };
+      const title = fold(i.title), body = fold([i.idea, ...(i.addOns || []).map(a => a.text)].join(" ")), path = fold(pathOf(i));
+      if (!words.every(w => title.includes(w) || body.includes(w) || path.includes(w))) return null;
+      // only its topic matches: those come last
+      return { i, score: words.reduce((n, w) => n + (title.includes(w) ? 10 : body.includes(w) ? 5 : 0), 0) + (i.createdAt || 0) / 1e13 };
     }).filter((x): x is { i: Idea; score: number } => !!x).sort((a, b) => b.score - a.score).slice(0, 8).map(x => x.i);
   }, [q, data]); // eslint-disable-line react-hooks/exhaustive-deps
   const jump = (i: Idea) => {
@@ -117,12 +130,13 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
     const out = data.links.filter(l => fam.has(idea.get(l.a)!.topicId) !== fam.has(idea.get(l.b)!.topicId));
     const reach = [...new Set(out.map(l => { const o = fam.has(idea.get(l.a)!.topicId) ? idea.get(l.b)! : idea.get(l.a)!; return topicName(root(o)) }))];
     const counts = { do: 0, park: 0, none: 0 }; for (const i of mine) counts[i.verdict === "do" ? "do" : i.verdict === "park" ? "park" : "none"]++;
+    const times = mine.reduce((n, i) => n + (i.said || 1), 0); // the Library counts each time you said it; this shows one planet per idea
     const repeats = mine.filter(i => (i.said || 1) > 1).length, deg = (i: Idea) => linksOf(i.id).length;
     const hub = mine.slice().sort((a, b) => deg(b) - deg(a))[0];
     sheet = (<>
       <p className="cw-kicker" style={{ color: t.color }}>{parent && <><button className="cw-linkish" onClick={() => go({ kind: "topic", id: parent.id })}>{parent.name}</button> › </>}{parent ? "Subtopic" : "Topic"}</p>
       <h2>{t.name}</h2>
-      <p className="cw-facts">{[`${mine.length} idea${mine.length === 1 ? "" : "s"}`, !parent && subs.length ? `${subs.length} subtopic${subs.length === 1 ? "" : "s"}` : "", `${inside} link${inside === 1 ? "" : "s"} inside`, out.length ? `${out.length} to ${reach.join(", ")}` : ""].filter(Boolean).join(" · ")}</p>
+      <p className="cw-facts">{[`${mine.length} idea${mine.length === 1 ? "" : "s"}${times > mine.length ? `, said ${times} times` : ""}`, !parent && subs.length ? `${subs.length} subtopic${subs.length === 1 ? "" : "s"}` : "", `${inside} link${inside === 1 ? "" : "s"} inside`, out.length ? `${out.length} to ${reach.join(", ")}` : ""].filter(Boolean).join(" · ")}</p>
       {mine.length > 0 && <div className="cw-verdicts" aria-label="Where these ideas stand">
         <div className="cw-vbar">{(["do", "park", "none"] as const).map(k => counts[k] ? <i key={k} className={k} style={{ flex: counts[k] }} /> : null)}</div>
         <p><span className="do">{counts.do} started</span> · <span className="park">{counts.park} later</span> · {counts.none} to look at{repeats ? ` · ${repeats} said again` : ""}</p>
@@ -138,7 +152,7 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
     const i = idea.get(sel.id)!, ls = linksOf(i.id).sort((a, b) => (b.sim || 0) - (a.sim || 0)), t = topic.get(i.topicId), parent = t?.parentId ? topic.get(t.parentId) : undefined;
     sheet = (<>
       <p className="cw-kicker" style={{ color: colorOf(i) }}>
-        {i.topicId === FLOAT ? "Floating · no topic" : <>{parent && <><button className="cw-linkish" onClick={() => go({ kind: "topic", id: parent.id })}>{parent.name}</button> › </>}<button className="cw-linkish" onClick={() => go({ kind: "topic", id: i.topicId })}>{t?.name}</button></>}
+        {i.topicId === FLOAT ? "No topic" : <>{parent && <><button className="cw-linkish" onClick={() => go({ kind: "topic", id: parent.id })}>{parent.name}</button> › </>}<button className="cw-linkish" onClick={() => go({ kind: "topic", id: i.topicId })}>{t?.name}</button></>}
       </p>
       <h2>{i.title}</h2>
       <p className="cw-facts">
@@ -191,61 +205,66 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
 
   return (
     <div className="cw">
-      <div className="cw-host" ref={host} />
+      <div className="cw-host" ref={host} role="img" aria-label={`Your ideas as a galaxy: ${data.ideas.length} ideas in ${mains.length} topics. Use the search box to reach any of them.`} />
 
-      {!empty && <header className="cw-top" ref={top}>
+      {!empty && <header className="cw-top" ref={top} onFocus={() => setSearching(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setTimeout(() => setSearching(false), 150) }}>
         <div className="cw-search" role="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M15.5 15.5l4.5 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
-          <input type="search" placeholder="Find an idea" value={q} onChange={e => setQ(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setTimeout(() => setSearching(false), 150)}
+          <input type="search" placeholder="Find an idea" value={q} onChange={e => setQ(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter" && results[0]) jump(results[0]) }} aria-label="Find an idea" enterKeyHint="search" />
           {q && <button className="cw-clear" aria-label="Clear" onClick={() => setQ("")}>×</button>}
         </div>
-        {searching && q.trim() && <ul className="cw-results" role="listbox">
+        {searching && q.trim() && <ul className="cw-results">
           {results.length ? results.map(i => (
             <li key={i.id}><button onMouseDown={e => e.preventDefault()} onClick={() => jump(i)} style={{ ["--c" as string]: colorOf(i) }}><span className="cw-dot" /><span><b>{i.title}</b><small>{pathOf(i)}{i.createdAt ? ` · ${day(i.createdAt)}` : ""}</small></span></button></li>
-          )) : <li className="cw-noresult">No idea matches “{q.trim()}”</li>}
+          )) : <li className="cw-noresult">No idea matches “{q.trim()}”{data.hidden ? `. This shows your newest ${data.ideas.length}; the Library searches all of them` : ""}</li>}
         </ul>}
         <div className="cw-views" role="tablist" aria-label="What to show">
           <button role="tab" aria-selected={view.mode === "all"} onClick={() => pickView({ mode: "all" })}>All</button>
           <button role="tab" aria-selected={view.mode === "topic"} disabled={!mains.length} onClick={() => { const id = view.mode === "topic" ? view.id : topicView(); if (id) pickView({ mode: "topic", id }) }}>One topic</button>
           <button role="tab" aria-selected={view.mode === "cross"} onClick={() => pickView({ mode: "cross" })}>Across</button>
         </div>
-        {view.mode === "topic" && <div className="cw-chips" aria-label="Topics">
-          {mains.map(t => (
-            <button key={t.id} className="cw-chip" aria-pressed={view.id === t.id} style={{ ["--c" as string]: t.color }} onClick={() => pickView({ mode: "topic", id: t.id })}>{t.name}</button>))}
-        </div>}
+        {view.mode === "topic" && <select className="cw-pick" aria-label="Topic to show" value={view.id} onChange={e => pickView({ mode: "topic", id: e.target.value })}>
+          {mains.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>}
         {view.mode === "cross" && <p className="cw-viewnote">{crossCount ? `${crossCount} link${crossCount === 1 ? "" : "s"} between topics` : "No links between topics yet"}</p>}
       </header>}
 
       {!empty && <div className="cw-tools">
         <button aria-label="Zoom in" onClick={() => scene.current?.zoom(0.6)}>+</button>
         <button aria-label="Zoom out" onClick={() => scene.current?.zoom(1.6)}>−</button>
-        <button aria-label="See the whole view" onClick={() => { setSel(null); scene.current?.overview() }}>
+        <button aria-label="See the whole view" onClick={() => { whole() }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"><circle cx="12" cy="12" r="7" /><path d="M12 2v5M12 17v5M2 12h5M17 12h5" /></svg>
         </button>
         <button aria-label="What things mean" aria-pressed={legend} onClick={() => setLegend(v => !v)}>?</button>
       </div>}
 
       {legend && <div className="cw-legend" onClick={() => setLegend(false)}>
-        <p><span className="big" /> Topic</p>
-        <p><span className="mid" /> Subtopic</p>
-        <p><span className="small" /> Idea (bigger: more links)</p>
-        <p><span className="moons"><i /><i /></span> Things added later</p>
-        <p><span className="halo" /> Said more than once</p>
-        <p><span className="float" /> No topic</p>
+        <p><span className="big" /> Sun: a topic</p>
+        <p><span className="mid" /> Small sun: a subtopic</p>
+        <p><span className="small" /> Planet: an idea (bigger: more links)</p>
+        <p><span className="moons"><i /><i /></span> Moons: things added later</p>
+        <p><span className="halo" /> Rings: said again, one each time</p>
+        <p><span className="float" /> Near the middle: no topic</p>
         <p><span className="ln col" /> Alike, same topic</p>
         <p><span className="ln mix" /> Alike, across topics</p>
+        <p className="cw-credit">Real photos: ESO/S. Brunier, ESO, ESO/Igor Chekalin, Solar System Scope. Full credits in Settings.</p>
       </div>}
 
-      {notice && !sel && <button className="cw-notice" onClick={() => go({ kind: "constellation", id: notice.id })}>
+      {away && !sel && !broken && <button className="cw-back" onClick={whole}>‹ {view.mode === "all" ? "Whole web" : "Whole view"}</button>}
+
+      {broken && <div className="cw-empty"><p>{broken}</p><button className="cw-dig" onClick={() => setTries(n => n + 1)}>Try again</button></div>}
+
+      {notice && !sel && !away && !broken && <button className="cw-notice" onClick={() => go({ kind: "constellation", id: notice.id })}>
         <b>A cluster has formed</b> <span>{notice.ideaIds.length} ideas</span>
       </button>}
 
       {empty && <div className="cw-empty">
         <h2>Your web is empty</h2>
-        <p>Each idea you record appears here as a star.</p>
+        <p>Each idea you record appears here as a planet.</p>
       </div>}
 
+      {sheet && <Layer onClose={() => { setSel(null); scene.current?.select(null) }} />}
       {sheet && <section className="cw-sheet" ref={sheetRef} aria-live="polite">
         <button className="cw-close" aria-label="Close" onClick={() => go(null)}>×</button>
         {sheet}
