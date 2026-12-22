@@ -34,7 +34,7 @@
 <ul>
   <li><b>Apple.</b> Writing out on the phone uses Apple's dictation, which may send the sound to Apple to turn it into words. You can switch it off in Settings under Writing out.</li>
   <li><b>OpenAI.</b> When AI writing-out is on, the server sends a recording to OpenAI to write it out. It also sends each idea's words once, to spot when you say the same idea in different words. What comes back (a list of numbers) is kept only on your phone.</li>
-  <li><b>Anthropic.</b> When AI is on, the server sends the written-out words to Anthropic (Claude) for a title, and for a first step when you ask for one. “Dig deeper” only runs when you tap it: it sends that idea's words to Anthropic, which searches the web. The report is kept on your phone.</li>
+  <li><b>Anthropic.</b> When AI is on, the server sends the written-out words to Anthropic (Claude) for a title, and for a first step when you ask for one. “Dig deeper” only runs when you tap it. It sends that idea's words, and your answers to its questions, to Anthropic to write a plan. If you ask it to look things up, Anthropic also searches the web. Plans and reports are kept on your phone; your answers are backed up with the idea.</li>
   <li><b>Apple or Google push services</b> carry reminders, encrypted, so they can't read them. To write a reminder, the server looks at your ideas' titles and verdicts once a day.</li>
 </ul>
 <p>OpenAI and Anthropic don't use what's sent through their services to train their models by default. Each may keep it for a limited time for safety checks. Twiceover's server never logs what you said.</p>
