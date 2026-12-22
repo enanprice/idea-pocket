@@ -37,3 +37,10 @@ def sunkeys(step=.0045):
 def bracket(keys, t):                                           # neighbours of t and the blend between them
     t = (t+1.45) % DUR-1.45; t = min(max(t, keys[0]), keys[-1]); i = min(np.searchsorted(keys, t, 'right')-1, len(keys)-2); return i, (t-keys[i])/(keys[i+1]-keys[i])
 KEYS = sunkeys(); BOUNCE = sorted({int(np.argmin(np.abs(np.array(KEYS)-t))) for t in (-1.08, -.6, 0, 1.1, 2.2, 2.55, 2.85, 3.1, 3.35, 3.6, 3.9, 4.2, 5.2, 6.2, 6.6, 7.33)})
+
+# ---- which of those are also needed with the switch up: exactly those a frame will ask for
+OFF, OFFB = set(), set()
+for _f in range(N):
+    if switch(_f/FPS) <= .5 and sun(_f/FPS)[2] > 0:
+        _i = int(bracket(KEYS, _f/FPS)[0]); _b = int(bracket([KEYS[j] for j in BOUNCE], _f/FPS)[0]); OFFB |= {BOUNCE[_b], BOUNCE[_b+1]}; OFF |= {_i, _i+1}
+OFF = sorted(OFF | OFFB); OFFB = sorted(OFFB)

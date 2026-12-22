@@ -22,7 +22,7 @@ def light(f):
     if max(w[1]) > 1e-4:
         i, k = T.bracket(T.KEYS, t); K = [T.KEYS[j] for j in T.BOUNCE]; j, q = T.bracket(K, t); s = full(f'dir{i:03d}')*(1-k)+full(f'dir{i+1:03d}')*k+bounce(T.BOUNCE[j], 0)*(1-q)+bounce(T.BOUNCE[j+1], 0)*q
         if not on:
-            g = lambda n, bx: crop(n, bx) if os.path.exists(f'out/p{sc}/{n}.exr') else None; p = [g(f'dir{z:03d}_off', 'switch') for z in (i, i+1)]; p = [v if v is not None else next(u for u in p if u is not None) for v in p]; js = [z for z in (T.BOUNCE[j], T.BOUNCE[j+1]) if os.path.exists(f'out/p{sc}/sun{z:03d}_off.exr')]; r = [bounce(z, 1) for z in (js*2)[:2]]
+            p = [crop(f'dir{z:03d}_off', 'switch') for z in (i, i+1)]; r = [bounce(T.BOUNCE[z], 1) for z in (j, j+1)]
             s = patch(s, p[0]*(1-k)+p[1]*k+r[0]*(1-q)+r[1]*q, 'switch')
         x = x+s*w[1].astype('f4')
     if max(w[2]) > 1e-4:
