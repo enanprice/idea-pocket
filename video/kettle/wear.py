@@ -34,9 +34,9 @@ for g in range(15):                                  # clusters: a hand leaves t
 smear = sm(.3, 2.2, fbm(H, W, 170))*.5; wipe = G(r.standard_normal((H, W)), (5, 160), mode='wrap'); wipe = sm(.2, 2.5, wipe/wipe.std())*.09
 y, x = np.mgrid[0:H, 0:W].astype('f4'); u = ((x/W+.5) % 1)-.5; z = 1-y/H
 lime = np.zeros((H, W), 'f4')
-for _ in range(11):                                  # dried runs under the lip, each with a brighter end
+for _ in range(7):                                   # dried runs under the lip, each with a brighter end
     c, l, w = r.normal(0, .028), r.uniform(.05, .42), r.uniform(.0014, .004); wob = .0015*np.sin(z*r.uniform(20, 60)+r.random()*6); d = np.abs(u-c-wob)/w; on = sm(.99-l-.01, .99-l+.01, z)
-    lime = np.maximum(lime, on*(np.exp(-(d-1)**2*5)*.8+.25*np.exp(-d**2))*(.35+.65*sm(.3, 0, z-(.99-l)))*sm(-1.6, .5, noise(H, W, 9)))
+    lime = np.maximum(lime, on*(np.exp(-(d-1)**2*5)*.8+.25*np.exp(-d**2))*(.35+.65*sm(.3, 0, z-(.99-l)))*(.45+.55*sm(-1.5, 1.2, noise(H, W, 40))))
 for _ in range(70):                                 # dried splashes, ring shaped
     c, q, R = r.random()-.5 if r.random() < .55 else r.normal(0, .1), r.beta(2, 1.5), r.exponential(3.5)+3; X, Y = int((c % 1)*W), int(V(q)); k = int(R*2.5); a, b = np.mgrid[-k:k, -k:k]; d = np.hypot(b, a*r.uniform(.8, 1.1))/R; s = np.exp(-(d-1)**2*9)*.7+.15*(d < 1)
     lime[(np.arange(-k, k)+Y).clip(0, H-1)[:, None], ((np.arange(-k, k)+X) % W)[None]] = np.maximum(lime[(np.arange(-k, k)+Y).clip(0, H-1)[:, None], ((np.arange(-k, k)+X) % W)[None]], s*r.uniform(.1, .5))

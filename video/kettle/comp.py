@@ -6,9 +6,9 @@ import clock as T, look as L, scene_const as SC
 sm = T.sm; V = L.view(); W, H = 1080, 1920
 WORDS = [(0., 4., ["What\u2019s the idea", "you\u2019ve had more", "than three times?"]), (4.2, 7.8, ["Not your", "best one."]), (8.2, 11.8, ["The one that", "keeps coming back."])]
 FS, LH, TOP = 112, 122, 300
-EXP = 23.; SUN, LAMP = .46, .40; SIG = 4.6                       # exposure; sun and lamp against the sky
+EXP = 23.; SUN, LAMP = .46, .27; SIG = 4.6                       # exposure; sun and lamp against the sky
 def light_mix(t, sky, sun, lamp):
-    a, e, k, K = T.sun(t); s, c = T.sky(t), L.bb(K)/L.bb(5000); c = c/c[1]; lc = L.bb(2900)/L.bb(3900); lc = lc/lc[1]
+    a, e, k, K = T.sun(t); s, c = T.sky(t), L.bb(K)/L.bb(5000); c = c/c[1]; lc = L.bb(2900)/L.bb(3600); lc = lc/lc[1]
     return s, k*SUN*c, T.lamp(t)*LAMP*lc
 def base(t, sky, sun, lamp): a, b, c = light_mix(t, sky, sun, lamp); return (sky*a+sun*b+(lamp*c if lamp is not None else 0)).astype('f4')
 def steam(x, t, m):
