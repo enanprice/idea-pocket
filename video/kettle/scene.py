@@ -46,17 +46,17 @@ def steel(name, uv=True, base=.17):
     n = m.bump(b, .00001, .5); n = m.bump(q[0], .00003, .6, n); n = m.bump(l, .00012, .7, n); m.set('normal', m.bump(m.noise(m.obj(), 22, 1), .0011, .35, n)); return m.m      # last: the slight pressing unevenness that wobbles reflections
 def plastic(name, c, ro=.38, gr=.00006):
     m = Mat(name, spec=.5); g = m.rgb(m.img('grime.png', m.map(m.obj(), (9, 9, 9)))); o = m.obj(); du = m.noise(o, 260, 3)
-    m.set('rough', m.math('ADD', m.rng(g[0], .2, .8, ro-.1, ro+.12), m.math('MULTIPLY', g[1], .1))); m.set('color', m.mix(m.rng(du, .6, .78, 0, .10), c, (.42, .38, .33))); m.set('normal', m.bump(m.noise(o, 1700, 2), gr, .7)); return m.m
+    m.set('rough', m.math('ADD', m.rng(g[0], .2, .8, ro-.1, ro+.12), m.math('MULTIPLY', g[1], .1))); m.set('color', m.mix(m.rng(du, .6, .78, 0, .05), c, (.42, .38, .33))); m.set('normal', m.bump(m.noise(o, 1700, 2), gr, .7)); return m.m
 def paint(name, c, ro=.45, amt=.0005, sc=60):
     m = Mat(name); o = m.pos(); g = m.noise(o, 7, 5); m.set('color', m.mix(m.rng(g, .35, .75, 0, .35), c, tuple(x*y for x, y in zip(c, (.80, .77, .70))))); m.set('rough', m.rng(g, .3, .7, ro-.08, ro+.1)); m.set('normal', m.bump(m.noise(o, sc, 5), amt, .5)); return m.m
 def worktop():
     m = Mat('worktop', spec=.4); p = m.pos(); c = m.map(p, (1/1.2,)*3, (.13, .47, 0)); k = m.rgb(m.img('counter.png', m.map(p, (1/1.2, 1/1.2, 1), (.5, .7/1.2, 0)), ext='EXTEND'))
-    d = m.img('oak_diff.jpg', c, False); d = m.n('Gamma', ins={0: d, 1: 1.55}).outputs[0]; d = m.n('HueSaturation', ins={'Hue': .518, 'Saturation': .80, 'Value': 1.5, 'Color': d}).outputs[0]; d = m.mix(m.math('MULTIPLY', k[1], .22), d, m.mix(.55, d, (.52, .43, .33))); d = m.mix(m.math('MULTIPLY', k[0], 1., clamp=True), d, (.055, .024, .009)); d = m.mix(m.math('MULTIPLY', k[2], .45), d, (.10, .055, .03))
+    d = m.img('oak_diff.jpg', c, False); d = m.n('Gamma', ins={0: d, 1: 1.95}).outputs[0]; d = m.n('HueSaturation', ins={'Hue': .518, 'Saturation': .80, 'Value': 1.62, 'Color': d}).outputs[0]; d = m.mix(m.math('MULTIPLY', k[1], .22), d, m.mix(.55, d, (.52, .43, .33))); d = m.mix(m.math('MULTIPLY', k[0], 1., clamp=True), d, (.055, .024, .009)); d = m.mix(m.math('MULTIPLY', k[2], .45), d, (.10, .055, .03))
     wet = m.noise(p, 3.2, 5, .6); d = m.mix(m.rng(wet, .5, .75, 0, .16), d, (.09, .05, .027)); m.set('color', d); ro = m.rng(m.img('oak_rough.jpg', c), .2, .8, .30, .56); m.set('rough', m.math('ADD', m.math('ADD', ro, m.math('MULTIPLY', k[1], .16)), m.math('MULTIPLY', k[0], -.12)))
     nm = m.n('NormalMap', ins={'Color': m.img('oak_nor.jpg', c), 'Strength': 1.}).outputs[0]; n = m.bump(m.math('SUBTRACT', 1., k[2]), .00025, .6, nm); m.set('normal', m.bump(m.noise(p, 9, 3), .0012, .35, n)); return m.m
 def tile():
-    m = Mat('tile', spec=.5, coat=.6, coatrough=.06); i = m.n('Attribute', attribute_name='tone').outputs['Fac']; p = m.pos(); c = m.mix(i, (.60, .575, .52), (.70, .69, .66)); po = m.noise(p, 36, 6, .65); c = m.mix(m.rng(po, .42, .8, 0, .55), c, (.50, .46, .38)); m.set('color', m.mix(m.rng(m.noise(p, 520, 2), .71, .78, 0, .5), c, (.2, .15, .1)))
-    m.set('rough', m.rng(m.noise(p, 11, 4), .3, .75, .07, .30)); n = m.bump(m.noise(p, 34, 2), .0035, .42); m.set('normal', m.bump(m.noise(p, 210, 2), .0002, .5, n)); m.t.links.new(n, m.b.inputs['Coat Normal']); return m.m
+    m = Mat('tile', spec=.5, coat=.35, coatrough=.10); i = m.n('Attribute', attribute_name='tone').outputs['Fac']; p = m.pos(); c = m.mix(i, (.60, .575, .52), (.70, .69, .66)); po = m.noise(p, 36, 6, .65); c = m.mix(m.rng(po, .42, .8, 0, .55), c, (.50, .46, .38)); m.set('color', m.mix(m.rng(m.noise(p, 520, 2), .71, .78, 0, .5), c, (.2, .15, .1)))
+    m.set('rough', m.rng(m.noise(p, 11, 4), .3, .75, .17, .36)); n = m.bump(m.noise(p, 34, 2), .0030, .22); m.set('normal', m.bump(m.noise(p, 210, 2), .0002, .5, n)); m.t.links.new(n, m.b.inputs['Coat Normal']); return m.m
 def ceramic():
     m = Mat('mug', spec=.5); o = m.obj(); z = m.n('SeparateXYZ', ins={0: o}).outputs[2]; f = m.noise(o, 420, 2, .4); c = m.mix(m.rng(m.noise(o, 16, 4), .35, .7, 0, .5), (.66, .61, .52), (.58, .51, .41)); c = m.mix(m.rng(f, .67, .73, 0, .85), c, (.13, .075, .035))
     raw = m.rng(m.math('ADD', z, m.rng(m.noise(o, 30, 3), .3, .7, -.0022, .0022)), .0125, .0135, 1, 0); lip = m.rng(m.math('ADD', z, m.rng(m.noise(o, 45, 3), .3, .7, -.0015, .0015)), .0842, .0862, 0, .75); c = m.mix(lip, c, (.30, .19, .10)); m.set('color', m.mix(raw, c, (.40, .27, .17))); m.set('rough', m.mix(raw, (.17,)*3, (.8,)*3)); m.set('normal', m.bump(m.noise(o, 38, 3), .0014, .35, m.bump(raw, .0004, .6))); return m.m
@@ -147,7 +147,7 @@ def room():
 
 # ---------------------------------------------------------------- the kettle
 def kettle():
-    K = O['kettle'] = empty('kettle', (KX, KY, 0), (0, 0, YAW)); st = steel('steel'); blk = plastic('black', (.018, .018, .019), .36); gap = plain('gap', (.004, .004, .004), .9)
+    K = O['kettle'] = empty('kettle', (KX, KY, 0), (0, 0, YAW)); st = steel('steel'); blk = plastic('black', (.011, .011, .012), .34); gap = plain('gap', (.004, .004, .004), .9)
     lathe('base', rnd([(0, .0165), (.055, .0165), (.0835, .0155), (.0855, .003), (.080, .0012), (0, .0012)], [0, 0, .004, .002, .001, 0]), blk, parent=K); lathe('neck', [(.066, .012), (.066, .024)], gap, parent=K)
     zs = np.r_[.0195, .0199, .0207, .022, .0245, .028, np.linspace(.034, .214, 84), .2155]; R = np.interp(zs, [.0195, .0199, .0207, .022, .0245, .028, .034, .08, .13, .18, .2155], [.0700, .0742, .0762, .0775, .0784, .0787, .0788, .0772, .0736, .0690, .0655])
     from scipy.ndimage import gaussian_filter1d; R[7:] = gaussian_filter1d(np.r_[R[7:], [R[-1]-.0006*i for i in range(1, 9)]], 4)[:len(R)-7]
@@ -163,13 +163,13 @@ def kettle():
     for z, x in ((.2045, -.064), (.0500, -.0790)): lathe('collar', rnd([(.0, .0), (.0175, .0), (.0178, .0035), (.0150, .0048), (0, .005)], .001), st, 64, parent=K, loc=(x, 0, z), rot=(0, -math.pi/2, 0))
     # hinged switch at the foot of the handle
     box('housing', (-.1290, -.0112, .0445), (-.0930, .0112, .0600), blk, .0045, 4, parent=K, rot=(0, 0, 0)); SW = O['switch'] = empty('switch', (-.1210, 0, .0520), parent=K)
-    sweep('paddle', [(.004, 0, 0), (-.012, 0, .0012), (-.030, 0, .0008), (-.0400, 0, -.0020)], lambda t: .0100-.0012*t**3, lambda t: .0040-.0010*t, plastic('red', (.33, .035, .022), .30), 30, 28, 3., parent=SW)
+    sweep('paddle', [(.004, 0, 0), (-.012, 0, .0012), (-.030, 0, .0008), (-.0400, 0, -.0020)], lambda t: .0100-.0012*t**3, lambda t: .0040-.0010*t, plastic('red', (.21, .016, .012), .38), 30, 28, 3., parent=SW)
     # cable from the base, behind the mug, up to the socket
     sweep('cable', [(-.02, .078, .0085), (.02, .125, .0060), (.075, .150, .0036), (.135, .128, .0036), (.190, .150, .0036), (.232, .215, .0036), (.236, .272, .006), (.226, .296, .035), (.2205, .293, .085), (.2190, .2935, .125)], .0033, .0033, plastic('cable', (.022, .022, .022), .5), 260, 14, side=(.13, .2, 1))
     pl = plastic('socket', (.68, .665, .62), .28, .00002); cx, cz = .2190, .1700; box('plate', (cx-.043, WALL-.0135, cz-.043), (cx+.043, WALL-.003, cz+.043), pl, .0042, 5).rotation_euler = (0, .012, 0)
     for sx in (-.0302, .0302): lathe('screw', rnd([(0, .0), (.0034, 0), (.0032, .0009), (0, .0013)], .0004), st, 32, loc=(cx+sx, WALL-.0133, cz), rot=(math.pi/2, 0, 0))
     box('rocker', (cx+.0115, WALL-.0172, cz+.016), (cx+.0235, WALL-.012, cz+.033), pl, .0013, 3).rotation_euler = (0, 0, 0); box('neon', (cx+.0125, WALL-.0174, cz+.0295), (cx+.0225, WALL-.014, cz+.0325), plastic('neon', (.45, .03, .02), .3), .0004)
-    box('plug', (cx-.0245, WALL-.0390, cz-.0385), (cx+.0225, WALL-.0145, cz+.0085), blk, .0065, 5).rotation_euler = (0, .02, 0); lathe('strain', rnd([(0, 0), (.0062, 0), (.0046, -.016), (.0036, -.017)], .001), blk, 32, loc=(cx, WALL-.0290+.0, cz-.036))
+    box('plug', (cx-.0250, WALL-.0215, cz-.0390), (cx+.0240, WALL-.0135, cz+.0095), blk, .0035, 5).rotation_euler = (0, .02, 0); box('plug', (cx-.0185, WALL-.0400, cz-.0365), (cx+.0175, WALL-.0190, cz+.0015), blk, .0080, 6).rotation_euler = (.10, .02, 0); box('plug', (cx-.0120, WALL-.0400, cz-.0160), (cx+.0110, WALL-.0385, cz-.0050), plastic('fuse', (.02, .02, .021), .55), .0006).rotation_euler = (.10, .02, 0); lathe('strain', rnd([(0, 0), (.0062, 0), (.0046, -.016), (.0036, -.017)], .001), blk, 32, loc=(cx, WALL-.0290+.0, cz-.036))
 
 # ---------------------------------------------------------------- mug, teabag, crumbs
 def mug():
@@ -206,7 +206,7 @@ def lights():
     # lamp: a small table lamp just out of frame on the right
     P = (*LAMP[:2], 0); m = Mat('shade', rough=.9, color=(.78, .66, .48)); tr = m.n('BsdfTranslucent', ins={0: (.80, .62, .40)}); mx = m.n('MixShader', ins={0: .5, 1: m.b.outputs[0], 2: tr.outputs[0]}); m.t.links.new(mx.outputs[0], m.out.inputs[0]); lathe('shade', [(.115, .27), (.075, .43)], m.m, 96, loc=P); lathe('stand', rnd([(0, .012), (.06, .010), (.062, 0)], .003)+[(.062, 0)], plastic('brass', (.10, .07, .03), .4), 64, loc=P); sweep('stem', [(P[0], P[1], .01), (P[0], P[1], .15), (P[0], P[1], .30)], .006, .006, D.materials['brass'], 20, 16)
     l = D.lights.new('lamp', 'POINT'); l.shadow_soft_size = .028; l.energy = 6; O['lamp'] = o = D.objects.new('lamp', l); S.collection.objects.link(o); o.location = LAMP
-    c = D.cameras.new('cam'); c.sensor_fit = 'HORIZONTAL'; c.sensor_width = 24*OVER; c.lens = 50; c.clip_start = .02; c.dof.use_dof = True; c.dof.aperture_fstop = 3.4; c.dof.aperture_blades = 7; O['cam'] = o = D.objects.new('cam', c); S.collection.objects.link(o); S.camera = o; o.location = CAM; d = Vector(AIM)-o.location; o.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler(); c.dof.focus_distance = .935
+    c = D.cameras.new('cam'); c.sensor_fit = 'HORIZONTAL'; c.sensor_width = 24*OVER; c.lens = 50; c.clip_start = .02; c.dof.use_dof = True; c.dof.aperture_fstop = 4.2; c.dof.aperture_blades = 7; O['cam'] = o = D.objects.new('cam', c); S.collection.objects.link(o); S.camera = o; o.location = CAM; d = Vector(AIM)-o.location; o.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler(); c.dof.focus_distance = .905
 
 def light(which, sun=None):                                    # 'sky', 'sun' (azimuth from the left, elevation, degrees) or 'lamp'
     O['bg'].inputs[1].default_value = 1. if which == 'sky' else 0.

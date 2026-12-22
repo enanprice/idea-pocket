@@ -6,7 +6,7 @@ import clock as T, look as L, scene_const as SC
 sm = T.sm; V = L.view(); W, H = 1080, 1920
 WORDS = [(0., 4., ["What\u2019s the idea", "you\u2019ve had more", "than three times?"]), (4.2, 7.8, ["Not your", "best one."]), (8.2, 11.8, ["The one that", "keeps coming back."])]
 FS, LH, TOP = 112, 122, 300
-EXP = 23.; SUN, LAMP = .46, .40; SIG = 11.                       # exposure; sun and lamp against the sky
+EXP = 23.; SUN, LAMP = .46, .40; SIG = 4.6                       # exposure; sun and lamp against the sky
 def light_mix(t, sky, sun, lamp):
     a, e, k, K = T.sun(t); s, c = T.sky(t), L.bb(K)/L.bb(5000); c = c/c[1]; lc = L.bb(2900)/L.bb(3900); lc = lc/lc[1]
     return s, k*SUN*c, T.lamp(t)*LAMP*lc
@@ -20,8 +20,8 @@ def lens(x, t):
     dx, dy, r = drift(t); oy, ox = (x.shape[0]-H)/2, (x.shape[1]-W)/2; Y, X = np.mgrid[0:H, 0:W].astype('f4'); u, v = X-W/2, Y-H/2; q = (u*u+v*v)/(W*W/4+H*H/4)
     return np.stack([map_coordinates(x[..., i], [v*(1+k*q)-u*r+H/2+oy+dy, u*(1+k*q)+v*r+W/2+ox+dx], order=1, mode='nearest') for i, k in enumerate((.0005, 0, -.0004))], -1)*(1-.20*q**1.3)[..., None]
 def finish(x, t, seed):
-    x = lens(x*EXP, t); x = .82*G(x, (.55, .55, 0))+.18*G(x, (1.5, 1.5, 0)); y = L.tone(x, V); r = np.random.default_rng(seed); l = y.mean(-1, keepdims=True); n = G(r.standard_normal((H, W, 1)).astype('f4'), (.62, .62, 0))*1.9; c = G(r.standard_normal((H, W, 3)).astype('f4'), (.9, .9, 0))*2.2
-    return y+(n*.0125+c*.0045)*(.45+1.1*np.sqrt(np.clip(l*(1-l), 0, 1)))
+    x = lens(x*EXP, t); x = .9*G(x, (.42, .42, 0))+.1*G(x, (1.6, 1.6, 0)); y = L.tone(x, V); r = np.random.default_rng(seed); l = y.mean(-1, keepdims=True); n = G(r.standard_normal((H, W, 1)).astype('f4'), (.62, .62, 0))*1.5; c = G(r.standard_normal((H, W, 3)).astype('f4'), (.9, .9, 0))*2.2
+    return y+(n*.0095+c*.0030)*(.45+1.1*np.sqrt(np.clip(l*(1-l), 0, 1)))
 def words(y, t):
     for a, b, ls in WORDS:
         k = float((1. if a == 0 else sm(a, a+.25, t+1/24))*(1-sm(b-.25, b, t)))

@@ -31,15 +31,15 @@ for g in range(15):                                  # clusters: a hand leaves t
     u, z, a = r.random(), r.uniform(.2, .95), r.normal(.2, .7)
     if g < 5: u = r.uniform(.68, .92)                # the side the camera sees
     for k in range(r.integers(1, 5)): stamp(P, finger(r.uniform(150, 200), r.choice([0, 0, 3, 14])), (u+k*.042*np.cos(a)+r.normal(0, .004))*W, V(z+k*.07*np.sin(a)+r.normal(0, .02)), a+r.normal(0, .25), r.uniform(.3, .95))
-smear = sm(.3, 2.2, fbm(H, W, 170))*.5; wipe = G(r.standard_normal((H, W)), (5, 160), mode='wrap'); wipe = sm(.2, 2.5, wipe/wipe.std())*.35
+smear = sm(.3, 2.2, fbm(H, W, 170))*.5; wipe = G(r.standard_normal((H, W)), (5, 160), mode='wrap'); wipe = sm(.2, 2.5, wipe/wipe.std())*.09
 y, x = np.mgrid[0:H, 0:W].astype('f4'); u = ((x/W+.5) % 1)-.5; z = 1-y/H
 lime = np.zeros((H, W), 'f4')
 for _ in range(11):                                  # dried runs under the lip, each with a brighter end
     c, l, w = r.normal(0, .028), r.uniform(.05, .42), r.uniform(.0014, .004); wob = .0015*np.sin(z*r.uniform(20, 60)+r.random()*6); d = np.abs(u-c-wob)/w; on = sm(.99-l-.01, .99-l+.01, z)
     lime = np.maximum(lime, on*(np.exp(-(d-1)**2*5)*.8+.25*np.exp(-d**2))*(.35+.65*sm(.3, 0, z-(.99-l)))*sm(-1.6, .5, noise(H, W, 9)))
-for _ in range(110):                                 # dried splashes, ring shaped
+for _ in range(70):                                 # dried splashes, ring shaped
     c, q, R = r.random()-.5 if r.random() < .55 else r.normal(0, .1), r.beta(2, 1.5), r.exponential(3.5)+3; X, Y = int((c % 1)*W), int(V(q)); k = int(R*2.5); a, b = np.mgrid[-k:k, -k:k]; d = np.hypot(b, a*r.uniform(.8, 1.1))/R; s = np.exp(-(d-1)**2*9)*.7+.15*(d < 1)
-    lime[(np.arange(-k, k)+Y).clip(0, H-1)[:, None], ((np.arange(-k, k)+X) % W)[None]] = np.maximum(lime[(np.arange(-k, k)+Y).clip(0, H-1)[:, None], ((np.arange(-k, k)+X) % W)[None]], s*r.uniform(.2, .8))
+    lime[(np.arange(-k, k)+Y).clip(0, H-1)[:, None], ((np.arange(-k, k)+X) % W)[None]] = np.maximum(lime[(np.arange(-k, k)+Y).clip(0, H-1)[:, None], ((np.arange(-k, k)+X) % W)[None]], s*r.uniform(.1, .5))
 lime = np.maximum(lime, .5*np.exp(-(u/.07)**2)*sm(.86, 1, z)*sm(-.4, 1.4, fbm(H, W, 26)))
 br = G(r.standard_normal((H, W)), (.7, 90), mode='wrap'); br = .5+.16*br/br.std(); scr = lines(H, W, 520, 190, [1, 1, 1, 2]); save('steel', np.maximum(P, np.maximum(smear, wipe)), lime, br+.0*scr); save('steel2', scr, fbm(H, W, 420)*.2+.5, np.maximum(P, 0))
 
