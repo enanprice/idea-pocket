@@ -21,7 +21,7 @@ const DRAFT = "pocket-writing"; // what you're typing, kept until you save or ca
 export default function RecordScreen({ rescued, onSeen }: { rescued: number; onSeen: () => void }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [ms, setMs] = useState(0);
-  const [level, setLevel] = useState(0);
+  const btn = useRef<HTMLButtonElement>(null), setLevel = (v: number) => btn.current?.style.setProperty("--lvl", v.toFixed(3)); // straight to the button: redrawing the screen for it would stutter
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<Note | null>(null);
   const [picking, setPicking] = useState<{ note: Note; heard: string } | null>(null);
@@ -126,11 +126,12 @@ export default function RecordScreen({ rescued, onSeen }: { rescued: number; onS
       ) : <div className="rec-main">
         <button
           className={"rec-btn" + (recording ? " on" : "")}
-          style={{ ["--lvl" as string]: level.toFixed(3) }}
+          ref={btn}
           onClick={recording ? finish : start}
           disabled={busy}
           aria-label={recording ? "Stop and save" : "Record an idea"}
         >
+          <span className="rec-light" aria-hidden="true" />
           {recording
             ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
             : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" /></svg>}

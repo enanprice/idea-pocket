@@ -3,7 +3,7 @@
 // - Format: iPhones record audio/mp4; most other browsers record webm. We ask for the first one the browser supports.
 // - Every second, the newest piece of audio is written to the phone's database as a "draft", so a crash loses at most a second.
 // - Recordings stop on their own at 3 minutes (keeps transcription costs predictable later).
-// - While recording, the screen is kept awake if the phone allows it, and the mic level is reported for the ring on the button.
+// - While recording, the screen is kept awake if the phone allows it, and the mic level is reported for the light in the button.
 import type { PocketDB } from "./db";
 import { newId } from "./db";
 
@@ -32,6 +32,13 @@ export function micErrorMessage(e: unknown): string {
   if (name === "NotReadableError") return "The microphone is busy. Is a call or another app using it?";
   if (typeof MediaRecorder === "undefined") return "This browser can't record audio. On iPhone, open Twiceover in Safari.";
   return "Couldn't start recording: " + ((e as Error)?.message || String(e));
+}
+
+// The light rises fast and fades slowly, like a lamp's filament, so it follows your voice without flickering.
+// Quiet speech still shows (the curve lifts it) and a silent room stays dark.
+export function follow(level: number, rms: number, ms: number): number {
+  const want = Math.min(1, Math.max(0, rms - 0.006) * 5) ** 0.6;
+  return level + (want - level) * (1 - Math.exp(-ms / (want > level ? 45 : 260)));
 }
 
 export class VoiceRecorder {
@@ -77,19 +84,20 @@ export class VoiceRecorder {
     try { this.wake = await (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request("screen") } catch { /* not allowed: fine */ }
   }
 
-  // How loud you are, 0 to 1, read about 30 times a second. Only drives the ring on the button.
+  // How loud you are, 0 to 1, many times a second. Only drives the light in the button.
   private meter() {
     if (!this.ev.onLevel || !this.stream) return;
     try {
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new Ctx();
+      this.ctx = new Ctx(); this.ctx.resume?.().catch(() => {}); // iPhones can start it paused
       const an = this.ctx.createAnalyser(); an.fftSize = 512;
       this.ctx.createMediaStreamSource(this.stream).connect(an);
-      const buf = new Float32Array(an.fftSize);
+      const buf = new Float32Array(an.fftSize); let level = 0, last = performance.now();
       const loop = () => {
         an.getFloatTimeDomainData(buf);
         let sum = 0; for (const v of buf) sum += v * v;
-        this.ev.onLevel?.(Math.min(1, Math.sqrt(sum / buf.length) * 5));
+        const now = performance.now(); level = follow(level, Math.sqrt(sum / buf.length), now - last); last = now;
+        this.ev.onLevel?.(level);
         this.raf = requestAnimationFrame(loop);
       };
       loop();
