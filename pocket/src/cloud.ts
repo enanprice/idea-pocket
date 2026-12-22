@@ -49,6 +49,7 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
       must(await sb.from("topics").upsert(rows.map(({ id, name, created_at }) => ({ id, name, created_at }))));
     },
     async deleteTopics(ids) { must(await sb.from("topics").delete().in("id", ids)) },
+    downloadAudio,
     async deleteNotes(items) {
       const paths = items.map(i => i.path).filter((p): p is string => !!p);
       if (paths.length) must(await sb.storage.from("audio").remove(paths));

@@ -27,6 +27,7 @@ export interface Remote {
   // `partial` = the server is missing the step 5 columns, so only the basics were saved (run schema.sql again).
   upsertNotes(rows: RemoteNote[]): Promise<void | { partial: true }>;
   upsertTopics(rows: RemoteTopic[]): Promise<void>;
+  downloadAudio(path: string): Promise<Blob>;
   deleteNotes(items: { id: string; path?: string }[]): Promise<void>;
   deleteTopics(ids: string[]): Promise<void>;
   listNotes(): Promise<RemoteNote[]>;
@@ -83,7 +84,18 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
   const res: SyncResult = { uploaded: 0, failed: 0, skipped: 0, pulled: 0, deleted: 0, transcribed: 0, tFailed: 0 };
 
   // 1. Deletions first, so nothing you deleted comes back.
-  const allDels = (await d.deletions.toArray()).filter(x => !x.after || x.after <= Date.now()), dels = allDels.filter(x => x.kind !== "topic"), topicDels = allDels.filter(x => x.kind === "topic");
+  const allDels = (await d.deletions.toArray()).filter(x => !x.after || x.after <= Date.now()), due = allDels.filter(x => x.kind !== "topic"), topicDels = allDels.filter(x => x.kind === "topic");
+  // A recording that's only on the server is brought down first, so Recently deleted can still give it back. If that
+  // can't be done now, the server keeps it until a later sync.
+  const dels: typeof due = [], binned = new Map((due.length ? await d.bin.toArray() : []).flatMap(b => b.notes.map(n => [n.id, n] as const)));
+  for (const x of due) {
+    if (x.remotePath && binned.get(x.id)?.noLocalAudio && !(await d.audio.get(x.id))) {
+      try { await d.audio.put({ id: x.id, blob: await remote.downloadAudio(x.remotePath) }) }
+      catch (e) { if (!/not.?found/i.test(message(e))) { res.error = message(e); continue } }
+      if (!(await d.deletions.get(x.id))) continue; // put back while it was coming down
+    }
+    dels.push(x);
+  }
   if (dels.length) {
     await remote.deleteNotes(dels.map(x => ({ id: x.id, path: x.remotePath })));
     await d.deletions.bulkDelete(dels.map(x => x.id));
