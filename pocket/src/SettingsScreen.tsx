@@ -1,8 +1,8 @@
 // Settings: sign-in, backup status, storage, privacy, and links to the demo and the old app.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { countWaiting, db } from "./db";
-import { deleteAccount, sendCode, signOut, verifyCode } from "./cloud";
+import { deleteAccount, downloadAudio, sendCode, signOut, verifyCode } from "./cloud";
 import { requestSync, useSyncState } from "./syncManager";
 import { runOldImport } from "./importOld";
 import { ECHO_EVENT } from "./Echo";
@@ -10,7 +10,7 @@ import { InstallCard, RemindersCard } from "./Reminders";
 import { AI_OFF, isNetworkError } from "./sync";
 import { phoneWordsOn, setPhoneWords, speechAvailable } from "./speech";
 import type { Sensitivity } from "./recurrence";
-import { saveCopy } from "./exportIdeas";
+import { type Everything, handOver, packEverything, saveCopy } from "./exportIdeas";
 import { aiColoursOn, colourByMeaning, setAiColours } from "./topicColors";
 
 const ago = (t?: number) => {
@@ -162,10 +162,38 @@ function StorageCard() {
         {info.persisted ? "The phone has agreed to keep it." : "The phone hasn't promised to keep it. The Home Screen app and backup protect it."}
       </p>
       {info.persisted === false && <button className="btn" onClick={ask}>Ask the phone to keep it</button>}
-      <button className="btn" onClick={save}>Save a copy of your ideas</button>
+      <button className="btn" onClick={save}>Save a copy, words only</button>
       {saved && <p className="status-line">{saved}</p>}
+      <SaveEverything />
     </div>
   );
+}
+
+// Two taps on purpose: gathering the recordings takes a while, and a phone only opens its share sheet straight after a tap.
+function SaveEverything() {
+  const [step, setStep] = useState(""), [pack, setPack] = useState<Everything | null>(null), [msg, setMsg] = useState("");
+  const gone = useRef(false), sync = useSyncState();
+  useEffect(() => { gone.current = false; return () => { gone.current = true } }, []);
+  const gather = async () => {
+    setMsg(""); setPack(null); setStep("Getting it ready…");
+    try { setPack(await packEverything(downloadAudio, (i, of) => setStep(`Getting recording ${i + 1} of ${of}…`), () => gone.current)) }
+    catch (e) { setMsg("Couldn't make the file: " + ((e as Error)?.message || e)) }
+    finally { setStep("") }
+  };
+  const save = async () => {
+    try { const r = await handOver(pack!.file); if (r !== "cancelled") { setMsg(r === "shared" ? "Done." : "Saved to your downloads."); setPack(null) } }
+    catch (e) { setMsg("Couldn't save the file: " + ((e as Error)?.message || e)) }
+  };
+  const n = pack?.recordings;
+  return (<>
+    {pack ? <button className="btn primary" onClick={save}>Save the file ({(pack.file.size / 1e6).toFixed(1)} MB)</button>
+      : <button className="btn" onClick={gather} disabled={!!step}>{step || "Save everything, with recordings"}</button>}
+    <div role="status">
+      {pack && <p className="muted small">Ready: all your ideas and {n} recording{n === 1 ? "" : "s"}, in one .zip.</p>}
+      {pack && pack.missing > 0 && <p className="warn-box">{pack.missing} recording{pack.missing === 1 ? " isn't" : "s aren't"} in it. {!navigator.onLine ? "They're in your backup and you have no signal: try again when it's back." : !sync.signedIn ? "If they're in your backup, sign in and try again." : "The backup didn't send them. Try again later."} The file says which.</p>}
+      {msg && <p className="status-line">{msg}</p>}
+    </div>
+  </>);
 }
 
 // Bringing notes across from the old Idea Pocket. It runs by itself once; this lets you run it again.
