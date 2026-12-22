@@ -100,10 +100,10 @@ mark { background: #d9aa4e33; color: inherit; padding: 0 1px; }
 .rec-main { display: grid; justify-items: center; align-content: center; gap: 14px; text-align: center; }
 .rec-btn { --lvl: 0; position: relative; width: min(62vw, 240px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; touch-action: manipulation;
   background: radial-gradient(circle at 50% 38%, #1a2a22 0%, #111915 62%, #0d1210 100%); color: #ece4d0; border: 1px solid #86c09acc;
-  box-shadow: 0 0 0 calc(8px + var(--lvl) * 30px) #86c09a1a, 0 0 40px #86c09a2e, 0 14px 30px #0009; transition: box-shadow .08s linear; }
+  box-shadow: 0 0 40px #86c09a2e, 0 14px 30px #0009; }
 .rec-btn::after { content: ""; position: absolute; inset: 9%; border-radius: 50%; border: 1px solid #86c09a2e; pointer-events: none; }
 .rec-btn svg { width: 40%; height: 40%; }
-.rec-btn.on { background: radial-gradient(circle at 50% 38%, #34201b 0%, #1b0f0d 70%); color: #f3d8cf; border-color: var(--red); box-shadow: 0 0 0 calc(8px + var(--lvl) * 30px) #d0684f2a, 0 0 40px #d0684f38, 0 14px 30px #0009; }
+.rec-btn.on { background: radial-gradient(circle at 50% 38%, #34201b 0%, #1b0f0d 70%); color: #f3d8cf; border-color: var(--red); box-shadow: 0 0 40px #d0684f38, 0 14px 30px #0009; }
 .rec-btn.on::after { border-color: #d0684f3a; }
 .rec-btn:disabled { opacity: .7; }
 .rec-label { margin: 6px 0 0; font-size: calc(var(--u) * 1.294); font-style: italic; font-variant-numeric: lining-nums tabular-nums; min-height: 1.4em; }
@@ -391,11 +391,11 @@ body, .tabs, .lib-top, .sheet, .tree-topic > .tree-head { background: var(--grai
 .sheet, .picker-in { overscroll-behavior: contain; }
 .picker-in { background: var(--grain) var(--panel); border-top: 0; box-shadow: inset 0 1px #e9e2d01f, 0 -18px 40px #000a; }
 .tabs { box-shadow: 0 -10px 24px #0007; }
-.rec-btn, .rec-btn.on { border: 0; transition: transform .12s, box-shadow .08s linear; }
+.rec-btn, .rec-btn.on { border: 0; transition: transform .12s; }
 .rec-btn { background: radial-gradient(110% 85% at 50% 0%, #41614e 0, #22362b 42%, #101a15 100%);
-  box-shadow: inset 0 1.5px 1px #dcefdc66, inset 0 -12px 24px #0009, 0 0 0 7px #080705, 0 0 0 8px #3d382d, 0 0 0 calc(8px + var(--lvl) * 34px) #86c09a59, 0 22px 30px -6px #000d; }
+  box-shadow: inset 0 1.5px 1px #dcefdc66, inset 0 -12px 24px #0009, 0 0 0 7px #080705, 0 0 0 8px #3d382d, 0 22px 30px -6px #000d; }
 .rec-btn.on { background: radial-gradient(110% 85% at 50% 0%, #7c3f30 0, #45211a 42%, #1d0e0b 100%);
-  box-shadow: inset 0 1.5px 1px #ffd9cc66, inset 0 -12px 24px #0009, 0 0 0 7px #080705, 0 0 0 8px #46322a, 0 0 0 calc(8px + var(--lvl) * 34px) #d0684f73, 0 22px 30px -6px #000d; }
+  box-shadow: inset 0 1.5px 1px #ffd9cc66, inset 0 -12px 24px #0009, 0 0 0 7px #080705, 0 0 0 8px #46322a, 0 22px 30px -6px #000d; }
 .rec-btn::after, .rec-btn.on::after { inset: 11%; border: 0; background: linear-gradient(#0c1510, #26392e); box-shadow: inset 0 3px 7px #000a, 0 1px 0 #cfe8d230; z-index: 0; }
 .rec-btn.on::after { background: linear-gradient(#1a0c09, #4a251c); box-shadow: inset 0 3px 7px #000a, 0 1px 0 #ffd9cc30; }
 .rec-btn svg { position: relative; z-index: 1; width: 34%; height: 34%; filter: drop-shadow(0 -1px 0 #0009); }
@@ -445,3 +445,12 @@ body, .tabs, .lib-top, .sheet, .tree-topic > .tree-head { background: var(--grai
 .review .swipe-tip { margin: 0; font-style: italic; }
 @media not (pointer: coarse) { .swipe-tip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .swipe-card, .dbtn { transition: none; } }
+
+/* A lamp behind the record button: it lights the well, the rim and the page around it as you speak */
+.rec-main { isolation: isolate; }
+.rec-light { position: absolute; inset: 11%; z-index: 1; border-radius: 50%; opacity: calc(var(--lvl) * .95); pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, #ffd9a8 0, #ff9a5cd9 22%, #e0603f8c 52%, #a8341c40 100%); mix-blend-mode: screen; }
+.rec-btn::before { content: ""; position: absolute; inset: -42%; z-index: -1; border-radius: 50%; opacity: calc(var(--lvl) * .9); transform: scale(calc(.82 + var(--lvl) * .18)); pointer-events: none;
+  background: radial-gradient(closest-side, #ff9a5c 50%, #e8694494 60%, #d0482a3d 76%, #d0482a00 100%); }
+.rec-btn.on svg { color: #fff3e6; }
+@media (prefers-reduced-motion: reduce) { .rec-light { opacity: 0; } .rec-btn.on .rec-light { opacity: .3; } .rec-btn::before { display: none; } }
