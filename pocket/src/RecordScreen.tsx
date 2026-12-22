@@ -3,8 +3,9 @@
 import { Echo, useEchoes } from "./Echo";
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { addWritten, countWaiting, db, LANDING, saveRecording, topicPath, type Note } from "./db";
+import { addWritten, countWaiting, db, editNote, LANDING, saveRecording, topicPath, type Note } from "./db";
 import TopicPicker from "./TopicPicker";
+import { suggestTopic } from "./topicHint";
 import { deleteWithUndo, say } from "./Undo";
 import { type Finished, MAX_MS, micErrorMessage, VoiceRecorder, WARN_MS } from "./recorder";
 import { LiveWords, phoneWordsOn, speechAvailable } from "./speech";
@@ -144,7 +145,7 @@ export default function RecordScreen({ rescued, onSeen }: { rescued: number; onS
         {error && <p className="rec-error" role="alert">{error}</p>}
         {unsaved && <div className="row"><button className="btn primary" onClick={() => keep(unsaved.f, unsaved.words).catch(() => setError("Still no room. Free some space, or send the recording somewhere safe."))}>Try again</button><button className="btn" onClick={() => sendAway(unsaved.f)}>Send it somewhere</button></div>}
         {rescued > 0 && <p className="rec-rescued">Rescued {rescued} recording{rescued > 1 ? "s" : ""} that got cut off last time. {rescued > 1 ? "They're" : "It's"} saved.</p>}
-        {saved && !recording && !picking && <SavedCard note={saved} topic={topicName(saved.topicId)} onMove={() => setPicking({ note: saved, heard: "" })} onDelete={async () => { await deleteWithUndo(saved.id); setSaved(null) }} />}
+        {saved && !recording && !picking && <SavedCard note={saved} topic={topicName(saved.topicId)} onMove={() => setPicking({ note: saved, heard: "" })} onPut={async id => { await editNote(db, saved.id, { topicId: id }); setSaved({ ...saved, topicId: id }); requestSync() }} onDelete={async () => { await deleteWithUndo(saved.id); setSaved(null) }} />}
         <p className="rec-count">
           {count === 0 ? "No ideas yet" : `${count} idea${count > 1 ? "s" : ""}`}
           {count > 0 && sync.configured && sync.signedIn && (waiting ? ` · ${waiting} waiting to upload` : " · all backed up")}
@@ -156,9 +157,16 @@ export default function RecordScreen({ rescued, onSeen }: { rescued: number; onS
 }
 
 // "Saved on this phone", with a play button so you can check it really kept your voice.
-function SavedCard({ note, topic, onDelete, onMove }: { note: Note; topic: string; onDelete: () => void; onMove: () => void }) {
+function SavedCard({ note, topic, onDelete, onMove, onPut }: { note: Note; topic: string; onDelete: () => void; onMove: () => void; onPut: (topicId: string) => void }) {
   const [playing, setPlaying] = useState(false);
   const live = useLiveQuery(() => db.notes.get(note.id), [note.id]);
+  // You were asked for a topic before there were any words to go on. Now that they've arrived, offer the one that fits.
+  const late = !note.transcript && !note.topicId ? live?.transcript : "";
+  const fits = useLiveQuery(async () => {
+    if (!late) return null;
+    const topics = await db.topics.toArray(), id = suggestTopic(`${live?.title || ""} ${late}`, topics, await db.notes.toArray(), note.id);
+    return id ? { id, name: topicPath(topics, id) } : null;
+  }, [late, note.id]);
   const sync = useSyncState();
   const group = useEchoes().get(note.id); // appears a moment after it's written out, if you've said it before
   const where = !live || live.status === "local" ? (sync.configured && sync.signedIn ? (sync.running ? "uploading…" : "waiting to upload") : "only on this phone")
@@ -182,6 +190,7 @@ function SavedCard({ note, topic, onDelete, onMove }: { note: Note; topic: strin
       {/* Once the server has written it out, the title takes the place of "Saved on this phone". */}
       <p className="saved-head"><span className="tick" aria-hidden="true">✓</span> {live?.title || "Saved on this phone"}</p>
       <p className="saved-meta">{note.noAudio ? "written" : clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where} · back tomorrow</p>
+      {fits && !note.topicId && <div className="saved-row"><button onClick={() => onPut(fits.id)}>Put it in {fits.name}</button></div>}
       <div className="saved-row">
         {!note.noAudio && <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>}
         <button className="play" onClick={() => dispatchEvent(new CustomEvent("pocket-tab", { detail: "web" }))}>Watch it land</button>
