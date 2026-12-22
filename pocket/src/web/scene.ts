@@ -38,6 +38,7 @@ type LinkRec = {
 type Fader = { mat: THREE.Material & { opacity: number }; op: number; target: number; base: number; a: string; b?: string; cloud?: number };
 
 const BG = 0x05070a;
+const TAIL = 90; // specks of light in a comet's tail
 const OVERVIEW = { height: 1.1 }; // how far above the web the overview camera sits (1 = 45°); more on tall screens, see lift()
 const FLOAT_COLOR = new THREE.Color("#9a9482");
 const WHITE = new THREE.Color("#ffffff");
@@ -112,6 +113,58 @@ export class CosmicScene {
     this.renderer.compileAsync(this.scene, this.camera).catch(() => {}).then(() => { if (!this.gone) { this.last = performance.now(); if (this.fly) { this.fly.t0 = this.last; this.busyUntil = this.last + this.fly.dur + 1500 } this.loop() } });
   }
   private gone = false;
+
+  // ---------- a new idea arrives ----------
+  // It falls in like a comet, spiralling round its topic's sun until it settles into its own place, then its lines appear.
+  private comet: { n: NodeRec; sun: THREE.Vector3; axis: THREE.Vector3; p: number; after: number; head: THREE.Sprite; tail: THREE.Points; done: () => void } | null = null;
+  land(id: string, done: () => void) {
+    const n = this.nodes.get(id); if (!n) { done(); return }
+    this.endComet(); this.select(null, false); this.controls.autoRotate = false;
+    const star = this.nodes.get(n.topicId), sun = star ? star.pos.clone() : new THREE.Vector3(0, 3, 0), out = n.base.clone().sub(sun), d = out.length(), to = out.clone().multiplyScalar(-1 / (d || 1));
+    // watch from the side, so the sun and the way in are both in view and the planet shows a lit and a dark half
+    const now = this.camera.position.clone().sub(this.controls.target).normalize(), side = now.addScaledVector(to, -now.dot(to)); if (side.lengthSq() < 0.01) side.set(0, 1, 0).addScaledVector(to, -to.y); side.normalize();
+    this.flyTo(sun.clone().lerp(n.base, star ? 0.15 : 0.6), this.fitDist(star ? d + n.radius + 3 : Math.max(14, d * 0.6)), 2000, side.clone().addScaledVector(to, 0.3));
+    if (still()) { done(); return } // it's simply there
+    const glow = { map: this.tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
+    const head = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, color: 0xfff1d8, depthTest: false }));
+    const geo = new THREE.BufferGeometry(); for (const k of ["position", "color"]) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(TAIL * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    const tail = new THREE.Points(geo, new THREE.PointsMaterial({ ...glow, size: 3.4, vertexColors: true, depthTest: false })); tail.frustumCulled = false;
+    this.scene.add(head, tail); this.comet = { n, sun, axis: side, p: -0.12, after: 0, head, tail, done };
+  }
+  private endComet() {
+    const c = this.comet; if (!c) return; this.comet = null;
+    c.n.pos.copy(c.n.base); this.place(c.n);
+    this.scene.remove(c.head, c.tail); c.head.material.dispose(); c.tail.geometry.dispose(); (c.tail.material as THREE.Material).dispose();
+  }
+  private place(n: NodeRec) { n.group.position.copy(n.pos); this.planets.move(n.ball, n.pos.x, n.pos.y, n.pos.z) }
+  // Where it is at p (0 = deep space, 1 = home): each turn tighter and slower than the last.
+  private inbound(c: NonNullable<typeof this.comet>, p: number, home: THREE.Vector3, to: THREE.Vector3) {
+    const left = Math.pow(1 - clamp(p, 0, 1), 2.2);
+    to.copy(home).sub(c.sun); const d = to.length() || 1;
+    return to.multiplyScalar((d + 30 * Math.pow(left, 1.6)) / d).applyAxisAngle(c.axis, left * 6.6).add(c.sun);
+  }
+  private flyComet(dt: number, now: number) {
+    const c = this.comet; if (!c) return;
+    const { n } = c; this.busyUntil = now + 1500;
+    if (c.p < 1) {
+      c.p = Math.min(1, c.p + dt / 4.2);
+      const home = (n.floating ? n.pos : n.base).clone(), pos = c.tail.geometry.getAttribute("position") as THREE.BufferAttribute, col = c.tail.geometry.getAttribute("color") as THREE.BufferAttribute, v = new THREE.Vector3(), away = new THREE.Vector3();
+      const heat = Math.pow(1 - clamp(c.p, 0, 1), 0.7);
+      for (let i = 0; i < TAIL; i++) { // like a real comet's, the tail trails behind and is blown away from the sun
+        const f = i / TAIL; this.inbound(c, c.p - f * 0.2, home, v); away.copy(v).sub(c.sun).normalize(); v.addScaledVector(away, f * f * 5 * heat);
+        const o = Math.pow(1 - f, 1.7) * 0.75 * heat; pos.setXYZ(i, v.x, v.y, v.z);
+        col.setXYZ(i, o * (1 - f * 0.35), o * (0.92 - f * 0.12), o * (0.78 + f * 0.22)); // warm dust near the head, bluer gas behind
+      }
+      pos.needsUpdate = col.needsUpdate = true;
+      this.inbound(c, c.p, home, n.pos); this.place(n);
+      c.head.position.copy(n.pos); c.head.scale.setScalar(9 + 9 * heat); c.head.material.opacity = 0.35 + 0.65 * heat;
+      if (c.p === 1) { this.sh.uWaveAt.value.copy(home); this.waveT = 0; c.tail.visible = false } // it lights up its neighbours
+    } else {
+      c.after += dt; const k = clamp(c.after / 1.1, 0, 1);
+      c.head.position.copy(n.pos); c.head.scale.setScalar(9 + 26 * Math.sqrt(k)); c.head.material.opacity = (1 - k) * (1 - k);
+      if (k === 1) { this.endComet(); c.done() }
+    }
+  }
   where() { return { p: (this.fly?.toP || this.camera.position).clone(), t: (this.fly?.toT || this.controls.target).clone(), spin: this.controls.autoRotate } }
 
   // ---------- building the web ----------
@@ -428,6 +481,7 @@ export class CosmicScene {
         n.pos.set(n.base.x + Math.sin(time * 0.21 + n.phase) * 1.4, n.base.y + Math.sin(time * 0.33 + n.phase * 2) * 1.1, n.base.z + Math.cos(time * 0.17 + n.phase) * 1.4);
         n.group.position.copy(n.pos); this.planets.move(n.ball, n.pos.x, n.pos.y, n.pos.z);
       }
+      if (n === this.comet?.n) this.flyComet(dt, now);
       n.op += (n.target - n.op) * k;
       n.group.visible = n.op > 0.01;
       if (n.sun) { n.sun.uniforms.uOp.value = n.op; n.glow!.opacity = n.op * 0.9 } else this.planets.fade(n.ball, n.op);
@@ -437,10 +491,11 @@ export class CosmicScene {
       if (n.kind === "topic") lo = 1;
       else if (n.kind === "sub") lo = Math.max(clamp((240 - dist) / 60, 0, 1), focus?.has(n.id) ? 1 : 0);
       else lo = Math.max(clamp((100 - dist) / 40, 0, 1), focus?.has(n.topicId) || (this.sel && n.target === 1 && this.sel.kind !== "topic") ? 1 : 0);
+      if (n === this.comet?.n && this.comet.p < 1) lo = 0; // named once it has landed
       const o = lo * (n.kind === "idea" ? n.op : Math.max(n.op, n.target > 0 ? 0.6 : 0));
       if (place && o > (n.kind === "idea" ? 0.35 : 0.03)) { // a name too faint to read is only clutter
         const sc = this.toScreen(n.pos);
-        if (!sc.behind) want.push({ n, o, x: sc.x, y: sc.y - (n.radius * f) / dist - 4, prio: (n.kind === "topic" ? 1e6 : n.kind === "sub" ? 8e5 : 0) + (this.sel?.id === n.id ? 5e5 : 0) + n.target * 1e4 - dist });
+        if (!sc.behind && sc.x > -8 && sc.x < this.w + 8) want.push({ n, o, x: sc.x, y: sc.y - (n.radius * f) / dist - 4, prio: (n.kind === "topic" ? 1e6 : n.kind === "sub" ? 8e5 : 0) + (this.sel?.id === n.id ? 5e5 : 0) + n.target * 1e4 - dist });
       }
       if (n.moons.length) {
         const mo = clamp((50 - dist) / 22, 0, 1) * n.op;
@@ -480,10 +535,11 @@ export class CosmicScene {
       if (o > 0 && n.lw) { const s = this.toScreen(n.pos); n.label.center.set(0.5 - this.nudge(s.x, s.y, n.lw) / n.lw, n.below ? 0 : 1); const off = n.radius * (n.ring ? 2.3 : 1) + (n.radius > 1.6 ? 0.5 : 0.3); n.label.position.y = n.below ? -off : off }
       if (o !== n.shown) { n.shown = o; n.label.element.style.opacity = String(o) } // only touch the page when something changed
     }
+    const due = this.comet && this.comet.p < 1 ? this.comet.n.id : ""; // its lines wait until it's there
     for (const l of this.links) {
-      l.op += (l.target - l.op) * k; l.mat.color.setScalar(l.op); l.line.visible = l.op > 0.01;
+      l.op = due && (l.a === due || l.b === due) ? 0 : l.op + (l.target - l.op) * k; l.mat.color.setScalar(l.op); l.line.visible = l.op > 0.01;
     }
-    for (const b of this.branches) { b.op += (b.target - b.op) * k; b.mat.opacity = b.op }
+    for (const b of this.branches) { b.op = due && b.a === due ? 0 : b.op + (b.target - b.op) * k; b.mat.opacity = b.op }
     for (const c of this.clouds) {
       c.op += (c.target - c.op) * k; // gas is thin: from inside a nebula you barely see it
       c.mat.opacity = c.cloud ? c.op * clamp(cam.distanceTo(this.nodes.get(c.a)!.pos) / (c.cloud * 2.6), 0.22, 1) : c.op;
@@ -524,7 +580,7 @@ export class CosmicScene {
   }
 
   dispose() {
-    this.gone = true;    cancelAnimationFrame(this.raf); this.galaxy.stop(); this.ro.disconnect(); this.controls.dispose();
+    this.gone = true; cancelAnimationFrame(this.raf); this.galaxy.stop(); this.ro.disconnect(); this.controls.dispose();
     this.renderer.domElement.removeEventListener("pointerdown", this.pDown); this.renderer.domElement.removeEventListener("pointerup", this.pUp);
     this.scene.traverse(o => {
       const m = o as THREE.Mesh; if (m.geometry !== SUN_BALL) m.geometry?.dispose?.();

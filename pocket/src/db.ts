@@ -275,6 +275,7 @@ export async function decide(d: PocketDB, id: string, decision: Decision | undef
 
 // What's waiting in Review: ideas with no decision yet, and parked ones whose time is up. Oldest first.
 export const isIdea = (n: Note) => !n.replyTo;
+export const LANDING = "pocket-landing"; // the idea just saved, which flies into the Web when that next shows
 export const isWritten = (n: Note) => n.mime === "text/plain";
 // A new idea rests for a day before Look again shows it, so you judge it with a clear head, not in the moment.
 export const REST_MS = 24 * 3600e3;

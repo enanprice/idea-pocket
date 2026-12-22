@@ -1,7 +1,7 @@
 // The Cosmic Web tab, drawn from your own ideas. Loaded only when you open the tab (the 3D part is big).
-import { useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, displayTitle, topicPath } from "../db";
+import { db, displayTitle, LANDING, topicPath } from "../db";
 import { useEchoes } from "../Echo";
 import { digBlocked } from "../LibraryScreen";
 import { researchKey, runResearch, savedResearch } from "../research";
@@ -21,7 +21,11 @@ export default function RealWeb({ active = true }: { active?: boolean }) {
   const fresh = useMemo(() => built, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   // While the tab is hidden the scene keeps what it had: rebuilding it then would stutter the screen you're on.
   const kept = useRef(fresh);
-  if (active || !kept.current) kept.current = fresh;
+  // An idea you've just saved flies in. While it does, later changes wait, or they'd redraw the web under it.
+  const [landing, setLanding] = useState<string | null>(null);
+  useEffect(() => { if (active) setLanding(localStorage.getItem(LANDING)) }, [active]);
+  const landed = useCallback(() => { localStorage.removeItem(LANDING); setLanding(null) }, []);
+  if (!kept.current || (active && !(landing && kept.current.ideas.some(i => i.id === landing)))) kept.current = fresh;
   const data = kept.current;
   if (!data || !src) return <p className="web-loading">Opening your web…</p>;
 
@@ -34,5 +38,5 @@ export default function RealWeb({ active = true }: { active?: boolean }) {
     };
   };
   const open = (id: string) => { sessionStorage.setItem(OPEN_NOTE, id); dispatchEvent(new CustomEvent("pocket-tab", { detail: "library" })) };
-  return <CosmicWeb data={data} dig={dig} onOpen={open} active={active} />;
+  return <CosmicWeb data={data} dig={dig} onOpen={open} active={active} landing={landing} onLanded={landed} />;
 }

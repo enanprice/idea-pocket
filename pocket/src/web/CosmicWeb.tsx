@@ -12,6 +12,7 @@ import "./web.css";
 
 export type DigTarget = { ideaId?: string; title: string; sub?: string; runKey: string; load: () => Promise<{ at: number; report: Report } | undefined>; run: () => Promise<Report>; blocked?: string };
 type Props = {
+  landing?: string | null; onLanded?: () => void; // a new idea to fly into its place
   data: WebData;
   dig?: (ideaIds: string[]) => DigTarget;  // research one idea, or two linked ones together
   active?: boolean; // false while its tab is hidden in the app
@@ -25,7 +26,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 const day = (t?: number) => (t ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }) : "");
 const len = (ms?: number) => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, "0")}` : "written");
 
-export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, active = true }: Props) {
+export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, active = true, landing, onLanded }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLElement>(null);
   const scene = useRef<CosmicScene | null>(null);
@@ -38,6 +39,7 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
   const [broken, setBroken] = useState("");
   const [tries, setTries] = useState(0);
   const [away, setAway] = useState(false); // zoomed or turned away from the whole view: offer the way back
+  const [landed, setLanded] = useState<Idea | null>(null); // the caption while it arrives, and a few seconds after
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
 
@@ -63,6 +65,14 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
     if (top.current) s.setTop(top.current.offsetHeight);
     return () => { cam.current = s.where(); s.dispose(); scene.current = null };
   }, [data, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const s = scene.current, i = landing ? idea.get(landing) : undefined; if (!active || !i || !onLanded) return;
+    if (!s) { onLanded(); return }
+    if (view.mode !== "all") { setView({ mode: "all" }); s.setView({ mode: "all" }) }
+    setSel(null); setNotice(null); setAway(true); setLanded(i); s.land(i.id, onLanded);
+    const t = setTimeout(onLanded, 15000); return () => clearTimeout(t); // never wait on it for ever
+  }, [landing, data, tries, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!landed || landing) return; const t = setTimeout(() => setLanded(null), 7000); return () => clearTimeout(t) }, [landed, landing]);
   useEffect(() => { if (scene.current) scene.current.paused = !active }, [active, data]); // hidden tab: stop drawing
   useEffect(() => {
     const el = top.current; if (!el) return;
@@ -85,9 +95,9 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
     return () => ro.disconnect();
   }, [sel]);
 
-  const go = (s: Selection | null) => { if (s) setAway(true); setSel(s); setNotice(null); scene.current?.select(s) };
-  const pickView = (v: View) => { setAway(false); setView(v); setSel(null); scene.current?.setView(v) };
-  const whole = () => { setSel(null); setAway(false); scene.current?.overview() };
+  const go = (s: Selection | null) => { setLanded(null); if (s) setAway(true); setSel(s); setNotice(null); scene.current?.select(s) };
+  const pickView = (v: View) => { setLanded(null); setAway(false); setView(v); setSel(null); scene.current?.setView(v) };
+  const whole = () => { setLanded(null); setSel(null); setAway(false); scene.current?.overview() };
   const topicName = (id: string) => (id === FLOAT || id.startsWith(FLOAT) ? "No topic" : topic.get(id)?.name || "");
   const pathOf = (i: Idea) => { if (i.topicId === FLOAT) return "No topic"; const t = topic.get(i.topicId); const p = t?.parentId ? topic.get(t.parentId) : null; return p ? `${p.name} › ${t!.name}` : t?.name || "" };
   const colorOf = (i?: Idea) => (i ? (i.topicId === FLOAT ? FLOAT_COLOR : topic.get(i.topicId)?.color) : undefined) || "#fff";
@@ -251,12 +261,16 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
         <p className="cw-credit">Real photos: ESO/S. Brunier, ESO, ESO/Igor Chekalin, Solar System Scope. Full credits in Settings.</p>
       </div>}
 
-      {away && !sel && !broken && <button className="cw-back" onClick={whole}>‹ {view.mode === "all" ? "Whole web" : "Whole view"}</button>}
+      {away && !sel && !landed && !broken && <button className="cw-back" onClick={whole}>‹ {view.mode === "all" ? "Whole web" : "Whole view"}</button>}
 
       {broken && <div className="cw-empty"><p>{broken}</p><button className="cw-dig" onClick={() => setTries(n => n + 1)}>Try again</button></div>}
 
       {notice && !sel && !away && !broken && <button className="cw-notice" onClick={() => go({ kind: "constellation", id: notice.id })}>
         <b>A cluster has formed</b> <span>{notice.ideaIds.length} ideas</span>
+      </button>}
+
+      {landed && !sel && !broken && <button className="cw-notice" role="status" onClick={() => go({ kind: "idea", id: landed.id })}>
+        <b>{landed.title}</b> <span>{landed.topicId === FLOAT ? "floats free" : `joins ${topicName(landed.topicId)}`}</span>
       </button>}
 
       {empty && <div className="cw-empty">
