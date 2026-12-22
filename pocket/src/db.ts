@@ -55,7 +55,7 @@ export type Audio = { id: string; blob: Blob };
 // dirty: changed on this phone since the server last had it (new, renamed, moved or recoloured), so the next sync sends it.
 // by: the account it was last synced with. A topic that account's server no longer has was deleted on another phone.
 export type Topic = { id: string; name: string; createdAt: number; parentId?: string | null; color?: string; colorBy?: "you" | "ai" | "guess"; dirty?: 1; by?: string };
-export type Deletion = { id: string; remotePath?: string; kind?: "topic" };
+export type Deletion = { id: string; remotePath?: string; kind?: "topic"; after?: number }; // after: don't tell the server until then (Undo is still showing)
 // "Dig deeper": what the AI found when it researched an idea (or the link between two). See src/research.ts.
 export type ResearchRow = { id: string; at: number; report: unknown };
 // Step 6: an idea's "meaning fingerprint" (512 numbers from OpenAI), and how alike two ideas are (0 to 1).
@@ -107,33 +107,47 @@ export async function saveRecording(d: PocketDB, r: { blob: Blob; mime: string; 
   return note;
 }
 
+// Ideas the server hasn't got yet, or has an older version of, plus deletions it hasn't heard about.
+export const countWaiting = async (d: PocketDB) => (await d.notes.filter(n => n.status === "local" || !!n.dirty).count()) + (await d.deletions.count());
+
 // Delete a note. If the server already has it, leave a marker so sync deletes it there too
 // (otherwise the next sync would bring it straight back).
 // Deleting an idea deletes its voice replies too.
-export async function deleteNote(d: PocketDB, id: string) { await removeNote(d, id, true) }
+// `holdMs`: how long sync waits before telling the server, so the returned function can put everything back.
+export async function deleteNote(d: PocketDB, id: string, holdMs = 0) { return removeNote(d, id, true, holdMs) }
 // Deleted on another phone: the server already knows, so it goes from here without being sent again.
 export async function dropNote(d: PocketDB, id: string) { await removeNote(d, id, false) }
-async function removeNote(d: PocketDB, id: string, tellServer: boolean) {
+async function removeNote(d: PocketDB, id: string, tellServer: boolean, holdMs = 0): Promise<() => Promise<void>> {
+  let put: () => Promise<void> = async () => {};
   await d.transaction("rw", [d.notes, d.audio, d.deletions, d.vectors, d.links], async () => {
     const replies = await d.notes.filter(n => n.replyTo === id).toArray();
-    for (const n of [await d.notes.get(id), ...replies]) {
-      if (!n) continue;
-      if (tellServer && n.status !== "local") await d.deletions.put({ id: n.id, remotePath: n.remotePath });
+    const notes = [await d.notes.get(id), ...replies].filter((n): n is Note => !!n), ids = notes.map(n => n.id);
+    const audio = (await d.audio.bulkGet(ids)).filter(a => !!a), vector = await d.vectors.get(id);
+    const links = [...await d.links.where("a").equals(id).toArray(), ...await d.links.where("b").equals(id).toArray()];
+    put = () => d.transaction("rw", [d.notes, d.audio, d.deletions, d.vectors, d.links], async () => {
+      await d.notes.bulkPut(notes); await d.audio.bulkPut(audio); if (vector) await d.vectors.put(vector);
+      await d.links.bulkPut(links); await d.deletions.bulkDelete(ids);
+    });
+    for (const n of notes) {
+      if (tellServer && n.status !== "local") await d.deletions.put({ id: n.id, remotePath: n.remotePath, ...(holdMs ? { after: Date.now() + holdMs } : {}) });
       await d.notes.delete(n.id); await d.audio.delete(n.id);
     }
     await d.vectors.delete(id);
     await d.links.where("a").equals(id).delete(); await d.links.where("b").equals(id).delete();
   });
+  return put;
 }
 
 // Any draft pieces still here belong to a recording that never finished properly. Turn each into a note.
 // `activeDraftId` is skipped: that's a recording happening right now.
-export async function recoverDrafts(d: PocketDB, activeDraftId?: string): Promise<Note[]> {
+// `busyMs`: also skip one that was still growing this recently: it may be recording in another tab right now.
+export async function recoverDrafts(d: PocketDB, activeDraftId?: string, busyMs = 0): Promise<Note[]> {
   const chunks = await d.drafts.orderBy("seq").toArray();
   const byDraft = new Map<string, DraftChunk[]>();
   for (const c of chunks) if (c.draftId !== activeDraftId) byDraft.set(c.draftId, [...(byDraft.get(c.draftId) || []), c]);
   const out: Note[] = [];
   for (const [draftId, parts] of byDraft) {
+    if (busyMs && Math.abs(Date.now() - (parts[0].startedAt + parts.length * 1000)) < busyMs) continue;
     const first = parts[0], blob = new Blob(parts.map(p => p.blob), { type: first.mime });
     // We don't know exactly when it stopped; one piece is saved per second, so the count is a close guess.
     if (blob.size > 0) out.push(await saveRecording(d, { blob, mime: first.mime, startedAt: first.startedAt, durationMs: parts.length * 1000, topicId: first.topicId, recovered: true, draftId, replyTo: first.replyTo }));

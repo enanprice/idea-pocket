@@ -1,14 +1,16 @@
 // The Library: every idea, kept on the phone and searchable with no signal.
 // Two ways to look: by topic (folders that open, with subtopics inside, and ideas that expand to show what you added later),
 // or by date. Typing in search shows matches from everywhere.
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, deleteNote, deleteTopic, displayTitle, editNote, editTopic, isIdea, topicPath, type Note, type Topic, isResting } from "./db";
+import { db, deleteTopic, displayTitle, editNote, editTopic, isIdea, topicPath, type Note, type Topic, isResting } from "./db";
 import { highlight, search, terms } from "./search";
 import Player from "./Player";
 import { DECISION_LABEL, DecideButtons, NextStep } from "./Decide";
 import { AddOnButtons, AddOnList } from "./AddOns";
 import { requestSync, useSyncState } from "./syncManager";
+import { deleteWithUndo } from "./Undo";
+import { useSheet } from "./useSheet";
 import { Echo, EchoMark, useEchoes } from "./Echo";
 import { StepOut } from "./Reminders";
 import TopicPicker from "./TopicPicker";
@@ -61,28 +63,34 @@ export default function LibraryScreen() {
 
   const known = useMemo(() => new Set(topics.map(t => t.id)), [topics]);
   const pathOf = useMemo(() => (id: string | null) => (id && known.has(id) ? topicPath(topics, id) : "No topic"), [topics, known]);
-  const ts = terms(q);
-  const hits = useMemo(() => (notes ? search(notes, q, pathOf, n => addOnText.get(n.id) || "") : []), [notes, q, pathOf, addOnText]);
+  const dq = useDeferredValue(q), ts = terms(dq); // the letters you type show at once; results follow
+  const hits = useMemo(() => (notes ? search(notes, dq, pathOf, n => addOnText.get(n.id) || "") : []), [notes, dq, pathOf, addOnText]);
 
   // Opening a note adds a history step, so the iPhone's swipe-back closes it instead of leaving the app.
-  const open = (id: string) => { history.pushState({ pocketNote: id }, ""); setOpenId(id) };
-  const close = () => { if (history.state?.pocketNote) history.back(); else setOpenId(null) };
-  useEffect(() => { const onPop = () => setOpenId(history.state?.pocketNote ?? null); addEventListener("popstate", onPop); return () => removeEventListener("popstate", onPop) }, []);
+  const open = (id: string) => { history.pushState({ ...history.state, pocketNote: id }, ""); setOpenId(id) };
+  const fromWeb = useRef(false); // opened from the web: closing it goes back there
+  const leave = () => { if (fromWeb.current) { fromWeb.current = false; dispatchEvent(new CustomEvent("pocket-tab", { detail: "web" })) } };
+  const close = () => { if (history.state?.pocketNote) history.back(); else { setOpenId(null); leave() } };
+  const edit = (t: Topic) => { history.pushState({ ...history.state, pocketTopic: t.id }, ""); setEditing(t) };
+  const closeEdit = () => { if (history.state?.pocketTopic) history.back(); else setEditing(null) };
+  useEffect(() => { const onPop = () => { const id = history.state?.pocketNote ?? null; setOpenId(id); setEditing(null); if (!id) leave() }; addEventListener("popstate", onPop); return () => removeEventListener("popstate", onPop) }, []);
   // Sent here from the web's "Open in Library".
   useEffect(() => {
-    const check = () => { const id = sessionStorage.getItem("pocket-open-note"); if (id) { sessionStorage.removeItem("pocket-open-note"); open(id) } };
+    const check = () => { const id = sessionStorage.getItem("pocket-open-note"); if (id) { sessionStorage.removeItem("pocket-open-note"); fromWeb.current = true; open(id) } };
     check(); addEventListener("pocket-tab", check); return () => removeEventListener("pocket-tab", check); // the Library may already be built
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const openNote = notes?.find(n => n.id === openId);
   useEffect(() => { if (openId && notes && !openNote) close() }, [openId, notes, openNote]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Open topic headings stick just under the search bar, however tall it is.
+  const measure = useCallback((el: HTMLDivElement | null) => { if (!el) return; const ro = new ResizeObserver(() => el.offsetHeight && el.parentElement?.style.setProperty("--lib-top", el.offsetHeight + "px")); ro.observe(el); return () => ro.disconnect() }, []);
   if (!notes) return <section className="lib" />;
   const ctx: Ctx = { colours, topics, addOns, echoes, ts, open };
   const searching = ts.length > 0;
 
   return (
     <section className="lib">
-      <div className="lib-top">
+      <div className="lib-top" ref={measure}>
         <h1>Library <span className="lib-n">{notes.length} idea{notes.length === 1 ? "" : "s"}</span></h1>
         <input className="field lib-q" type="search" enterKeyHint="search" placeholder="Search" aria-label="Search your ideas" value={q} onChange={e => setQ(e.target.value)} />
         {!searching && notes.length > 0 && (
@@ -96,7 +104,7 @@ export default function LibraryScreen() {
       <ImportedNote />
 
       {notes.length === 0 ? (
-        <div className="lib-empty"><b>No ideas yet</b></div>
+        <div className="lib-empty"><b>No ideas yet</b><p>Everything you say or write ends up here.</p><button className="btn primary" onClick={() => dispatchEvent(new CustomEvent("pocket-tab", { detail: "record" }))}>Record your first idea</button></div>
       ) : searching ? (
         hits.length === 0 ? <div className="lib-empty"><b>Nothing matches “{q.trim()}”</b></div> : <>
           <p className="lib-count">{hits.length} match{hits.length === 1 ? "" : "es"}</p>
@@ -112,11 +120,11 @@ export default function LibraryScreen() {
           {notes.length > limit && <li><button className="btn lib-more" onClick={() => setLimit(l => l + PAGE)}>Show more ({notes.length - limit} left)</button></li>}
         </ul>
       ) : (
-        <TopicTree notes={notes} ctx={ctx} onEdit={setEditing} />
+        <TopicTree notes={notes} ctx={ctx} onEdit={edit} />
       )}
 
-      {openNote && <NoteSheet note={openNote} topics={topics} onClose={close} group={echoes.get(openNote.id)} />}
-      {editing && <TopicSheet topic={editing} topics={topics} onClose={() => setEditing(null)} />}
+      {openNote && <NoteSheet note={openNote} topics={topics} onClose={close} back={fromWeb.current ? "Web" : "Library"} group={echoes.get(openNote.id)} />}
+      {editing && <TopicSheet topic={editing} topics={topics} onClose={closeEdit} />}
     </section>
   );
 }
@@ -124,26 +132,35 @@ export default function LibraryScreen() {
 // Topics as folders. Open/closed is remembered. Ideas with no topic float at the bottom.
 const CLOSED = "pocket-lib-closed";
 function TopicTree({ notes, ctx, onEdit }: { notes: Note[]; ctx: Ctx; onEdit: (t: Topic) => void }) {
-  const [closed, setClosed] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem(CLOSED) || "[]")) } catch { return new Set() } });
-  const toggle = (id: string) => setClosed(c => { const n = new Set(c); n.has(id) ? n.delete(id) : n.add(id); localStorage.setItem(CLOSED, JSON.stringify([...n])); return n });
+  const [chosen, setChosen] = useState<Set<string> | null>(() => { try { const s = localStorage.getItem(CLOSED); return s ? new Set(JSON.parse(s)) : null } catch { return null } });
   const { topics } = ctx;
   const known = new Set(topics.map(t => t.id));
   const by = new Map<string, Note[]>();
   for (const n of notes) { const k = n.topicId && known.has(n.topicId) ? n.topicId : FLOAT; by.set(k, [...(by.get(k) || []), n]) }
   const mains = topics.filter(t => !t.parentId || !known.has(t.parentId)).sort((a, b) => a.name.localeCompare(b.name));
+  // Until you fold or open something yourself: more than three topics start folded, so you see the whole list at once.
+  const mainIds = [...mains.map(t => t.id), FLOAT];
+  const closed = chosen ?? new Set(mains.length > 3 ? mainIds : []);
+  const set = (n: Set<string>) => { try { localStorage.setItem(CLOSED, JSON.stringify([...n])) } catch { /* it just won't be remembered */ } setChosen(n) };
+  const toggle = (id: string, head?: HTMLElement) => {
+    const n = new Set(closed), closing = !n.has(id); closing ? n.add(id) : n.delete(id); set(n);
+    if (closing) requestAnimationFrame(() => head?.closest("section")?.scrollIntoView({ block: "nearest" })); // folding a long topic keeps its name in view
+  };
+  const anyOpen = mainIds.some(id => !closed.has(id));
   const subsOf = (id: string) => topics.filter(t => t.parentId === id).sort((a, b) => a.name.localeCompare(b.name));
   const total = (t: Topic) => (by.get(t.id)?.length || 0) + subsOf(t.id).reduce((s, x) => s + (by.get(x.id)?.length || 0), 0);
   const last = (t: Topic) => Math.max(0, ...(by.get(t.id) || []).map(n => n.createdAt), ...subsOf(t.id).flatMap(s => (by.get(s.id) || []).map(n => n.createdAt)));
   const floating = by.get(FLOAT) || [];
 
+  // Called as a plain function, not <Head>: as a component made in here it was rebuilt on every tap, so the arrow never turned and focus was lost.
   const Head = ({ t, sub }: { t: Topic; sub?: boolean }) => {
     const n = sub ? by.get(t.id)?.length || 0 : total(t), subs = sub ? [] : subsOf(t.id), isOpen = !closed.has(t.id);
     return (
       <div className={"tree-head" + (sub ? " sub" : "")}>
-        <button className="tree-toggle" aria-expanded={isOpen} onClick={() => toggle(t.id)}>
+        <button className="tree-toggle" aria-expanded={isOpen} onClick={e => toggle(t.id, e.currentTarget)}>
           <span className="tree-dot" aria-hidden="true" />
           <span className="tree-name">{t.name}</span>
-          <span className="tree-meta">{n} idea{n === 1 ? "" : "s"}{subs.length ? ` · ${subs.length} subtopic${subs.length === 1 ? "" : "s"}` : ""}{!sub && last(t) ? ` · last ${dayLabel(last(t)).toLowerCase()}` : ""}</span>
+          <span className="tree-meta">{n} idea{n === 1 ? "" : "s"}{subs.length ? ` · ${subs.length} subtopic${subs.length === 1 ? "" : "s"}` : ""}{!sub && last(t) ? ` · last ${dayLabel(last(t)).replace(/^(T|Y)/, c => c.toLowerCase()).replace(/^t(?=ue|hu)/, "T")}` : ""}</span>
           <svg className="tree-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
         <button className="tree-edit" aria-label={`Edit ${t.name}`} onClick={() => onEdit(t)}>
@@ -155,14 +172,15 @@ function TopicTree({ notes, ctx, onEdit }: { notes: Note[]; ctx: Ctx; onEdit: (t
 
   return (
     <div className="tree">
+      {mains.length > 1 && <button className="linkish tree-all" onClick={() => set(new Set(anyOpen ? mainIds : []))}>{anyOpen ? "Close all" : "Open all"}</button>}
       {mains.map(t => (
         <section key={t.id} className="tree-topic" style={{ ["--c" as string]: ctx.colours.get(t.id) }}>
-          <Head t={t} />
+          {Head({ t })}
           {!closed.has(t.id) && <div className="tree-body">
             {(by.get(t.id) || []).length > 0 && <ul className="lib-list">{by.get(t.id)!.map(n => <IdeaRow key={n.id} n={n} ctx={ctx} />)}</ul>}
             {subsOf(t.id).map(s => (
               <section key={s.id} className="tree-subtopic" style={{ ["--c" as string]: ctx.colours.get(s.id) }}>
-                <Head t={s} sub />
+                {Head({ t: s, sub: true })}
                 {!closed.has(s.id) && <ul className="lib-list">{(by.get(s.id) || []).map(n => <IdeaRow key={n.id} n={n} ctx={ctx} />)}
                   {!(by.get(s.id) || []).length && <li className="tree-none">Nothing here yet.</li>}</ul>}
               </section>
@@ -174,10 +192,10 @@ function TopicTree({ notes, ctx, onEdit }: { notes: Note[]; ctx: Ctx; onEdit: (t
       {floating.length > 0 && (
         <section className="tree-topic floating" style={{ ["--c" as string]: FLOATING }}>
           <div className="tree-head">
-            <button className="tree-toggle" aria-expanded={!closed.has(FLOAT)} onClick={() => toggle(FLOAT)}>
+            <button className="tree-toggle" aria-expanded={!closed.has(FLOAT)} onClick={e => toggle(FLOAT, e.currentTarget)}>
               <span className="tree-dot" aria-hidden="true" />
-              <span className="tree-name">Floating</span>
-              <span className="tree-meta">{floating.length} with no topic</span>
+              <span className="tree-name">No topic</span>
+              <span className="tree-meta">{floating.length} idea{floating.length === 1 ? "" : "s"}</span>
               <svg className="tree-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
           </div>
@@ -201,7 +219,7 @@ function IdeaRow({ n, ctx, snippet, showPath }: { n: Note; ctx: Ctx; snippet?: s
           <span className="idea-title">{mark(displayTitle(n))}</span>
           {snippet && <span className="idea-snip">{mark(snippet)}</span>}
           <span className="idea-meta">
-            {showPath && <span className="idea-path"><i />{known ? topicPath(ctx.topics, n.topicId) : "Floating"}</span>}
+            {showPath && <span className="idea-path"><i />{known ? topicPath(ctx.topics, n.topicId) : "No topic"}</span>}
             <span>{dayLabel(n.createdAt)}, {time(n.createdAt)}{!n.noAudio ? ` · ${clock(n.durationMs)}` : ""}</span>
             {n.decision && <span className={"tag " + n.decision}>{DECISION_LABEL[n.decision]}</span>}
             {group && <EchoMark n={group.length} />}
@@ -233,18 +251,22 @@ function TopicSheet({ topic, topics, onClose }: { topic: Topic; topics: Topic[];
   const homes = topics.filter(t => t.id !== topic.id && !t.parentId).sort((a, b) => a.name.localeCompare(b.name));
   const current = topicColours(topics).get(topic.id);
   const save = async (patch: Parameters<typeof editTopic>[2]) => { await editTopic(db, topic.id, patch); requestSync() };
-  const done = async () => { if (name.trim() && name !== live.name) await save({ name }); onClose() };
+  const taken = topics.some(t => t.id !== live.id && (t.parentId || null) === (live.parentId || null) && t.name.toLowerCase() === name.replace(/\s+/g, " ").trim().toLowerCase());
+  // The new name is saved however you leave: Done, Escape or a swipe back.
+  const ref = useSheet<HTMLDivElement>(onClose, false), leaving = useRef(() => {}), deleted = useRef(false);
+  leaving.current = () => { if (!deleted.current && !taken && name.trim() && name !== live.name) save({ name }) };
+  useEffect(() => () => leaving.current(), []);
   const remove = async () => {
     const home = live.parentId ? topics.find(t => t.id === live.parentId) : undefined;
     if (!confirm(`Delete the topic “${live.name}”? Its ideas aren't deleted: ${home ? `they move up into “${home.name}”` : "they float with no topic"}${hasSubs ? ", and its subtopics become topics of their own" : ""}.`)) return;
-    await deleteTopic(db, topic.id); requestSync(); onClose();
+    deleted.current = true; await deleteTopic(db, topic.id); requestSync(); onClose();
   };
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label={"Edit " + live.name} style={{ ["--c" as string]: current }}>
+    <div className="sheet" ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={"Edit " + live.name} style={{ ["--c" as string]: current }}>
       <div className="sheet-in">
-        <button className="sheet-back" onClick={done}>‹ Done</button>
+        <button className="sheet-back" onClick={onClose}>‹ Done</button>
         <h2 className="sheet-title">Edit topic</h2>
-        <label className="form-label">Name<input className="field" value={name} maxLength={40} onChange={e => setName(e.target.value)} /></label>
+        <label className="form-label">Name<input className="field" value={name} maxLength={40} onChange={e => setName(e.target.value)} />{taken && <small className="warn">You already have a topic called “{name.trim()}” here. Pick another name, or move the ideas there.</small>}</label>
         <label className="form-label">Sits inside
           <select className="field" value={live.parentId || ""} disabled={hasSubs} onChange={e => save({ parentId: e.target.value || null })}>
             <option value="">Nothing: it's a main topic</option>
@@ -278,32 +300,34 @@ function ImportedNote() {
 }
 
 // The full view of one idea: play it, read what you said, everything added later, research, the verdict, its topic.
-function NoteSheet({ note, topics, onClose, group }: { note: Note; topics: Topic[]; onClose: () => void; group?: Note[] }) {
+function NoteSheet({ note, topics, onClose, back, group }: { note: Note; topics: Topic[]; onClose: () => void; back: string; group?: Note[] }) {
   const sync = useSyncState();
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
   const [digging, setDigging] = useState(false);
   const [draft, setDraft] = useState("");
   const status = note.status === "local" ? (sync.configured && sync.signedIn ? "Waiting to upload" : "Only on this phone")
-    : note.status === "uploaded" ? (note.tError ? "Backed up · will be written out later" : "Backed up · writing it out…") : "Backed up";
+    : note.status === "uploaded" ? (note.tError ? "Backed up · will be written out later" : "Backed up · writing it out…") : note.dirty ? "Latest change waiting to back up" : "Backed up";
   const when = new Date(note.createdAt).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.focus() }, [note.id]);
+  const ref = useSheet<HTMLDivElement>(onClose, false);
   const known = !!note.topicId && topics.some(t => t.id === note.topicId);
   const colour = known ? topicColours(topics).get(note.topicId!) : FLOATING;
   const blocked = digBlocked(sync, note);
 
-  const saveName = async () => { await editNote(db, note.id, { title: draft }); setRenaming(false) };
+  const saveName = async () => { await editNote(db, note.id, { title: draft }); setRenaming(false); requestSync() };
+  // Leaving while renaming keeps the new name; only Cancel throws it away.
+  const leaving = useRef(() => {}); leaving.current = () => { if (renaming && draft.trim() && draft !== note.title) editNote(db, note.id, { title: draft }).then(() => requestSync()) };
+  useEffect(() => () => leaving.current(), []);
   const remove = async () => {
     if (!confirm("Delete this idea? Its recording and everything added to it go too" + (note.status !== "local" ? ", here and on the server." : "."))) return;
-    await deleteNote(db, note.id); onClose();
+    await deleteWithUndo(note.id); onClose();
   };
 
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={displayTitle(note)} ref={ref} tabIndex={-1} style={{ ["--c" as string]: colour }}>
       <div className="sheet-in">
-        <button className="sheet-back" onClick={onClose}>‹ Library</button>
-        <button className="sheet-path" onClick={() => setMoving(true)}><span className="tree-dot" aria-hidden="true" />{known ? topicPath(topics, note.topicId) : "Floating, no topic"}<small>change</small></button>
+        <button className="sheet-back" onClick={onClose}>‹ {back}</button>
+        <button className="sheet-path" onClick={() => setMoving(true)}><span className="tree-dot" aria-hidden="true" />{known ? topicPath(topics, note.topicId) : "No topic"}<small>change</small></button>
         {renaming ? (
           <form className="rename" onSubmit={e => { e.preventDefault(); saveName() }}>
             <input className="field" value={draft} onChange={e => setDraft(e.target.value)} maxLength={90} autoFocus aria-label="Title" />

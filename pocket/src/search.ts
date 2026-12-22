@@ -40,9 +40,9 @@ export function search(notes: Note[], q: string, topicName: (id: string | null) 
     let score = 0, inSaid = false, ok = true;
     for (const t of ts) {
       if (wordStart(title, t) !== -1) score += 3;
-      else if (wordStart(topic, t) !== -1) score += 2;
       else if (wordStart(said, t) !== -1) { score += 1; inSaid = true }
       else if (wordStart(more, t) !== -1) score += 1;
+      else if (wordStart(topic, t) !== -1) score += 0.5; // only its topic matches: last ("bus" shouldn't lead with everything in Business)
       else { ok = false; break }
     }
     if (ok) hits.push({ note, score, snippet: inSaid && note.transcript ? snippet(note.transcript, ts) : undefined });

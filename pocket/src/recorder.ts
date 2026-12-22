@@ -17,7 +17,11 @@ export function pickMime(isSupported: (t: string) => boolean = t => typeof Media
 }
 
 export type Finished = { blob: Blob; mime: string; startedAt: number; durationMs: number; draftId: string };
-type Events = { onLevel?: (v: number) => void; onTick?: (ms: number) => void; onLimit?: () => void };
+type Events = { onLevel?: (v: number) => void; onTick?: (ms: number) => void; onLimit?: () => void;
+  onCut?: () => void;    // the phone stopped the mic (a call, Siri): save what we have
+  onNoRoom?: () => void; // the safety copy couldn't be written: storage is probably full
+};
+export const active = new Set<string>(); // recordings happening right now on this page, so rescue leaves them alone
 
 // Plain-English reasons for the things that can go wrong when asking for the mic.
 export function micErrorMessage(e: unknown): string {
@@ -39,6 +43,8 @@ export class VoiceRecorder {
   private raf = 0;
   private wake?: { release: () => Promise<void> };
   private limitHit = false;
+  private endedAt = 0;
+  private warned = false;
   startedAt = 0;
   draftId = "";
   mime = "";
@@ -56,9 +62,10 @@ export class VoiceRecorder {
       if (!e.data || !e.data.size) return;
       this.chunks.push(e.data);
       // a copy on the phone, in case the app is killed before you tap save
-      this.d.drafts.add({ draftId, startedAt, mime, topicId, ...(replyTo ? { replyTo } : {}), blob: e.data }).catch(() => {});
+      this.d.drafts.add({ draftId, startedAt, mime, topicId, ...(replyTo ? { replyTo } : {}), blob: e.data }).catch(() => { if (!this.warned) { this.warned = true; this.ev.onNoRoom?.() } });
     };
-    rec.start(1000);
+    rec.onstop = () => { this.endedAt = Date.now(); this.ev.onCut?.() }; // stop() replaces this, so it only fires when the phone did it
+    rec.start(1000); active.add(draftId);
     this.rec = rec;
 
     this.tick = setInterval(() => {
@@ -93,12 +100,14 @@ export class VoiceRecorder {
   stop(): Promise<Finished> {
     const rec = this.rec;
     return new Promise((resolve, reject) => {
-      if (!rec || rec.state === "inactive") { this.cleanup(); reject(new Error("Not recording")); return }
-      rec.onstop = () => {
-        const durationMs = Math.min(MAX_MS, Date.now() - this.startedAt);
+      if (!rec || (rec.state === "inactive" && !this.chunks.length)) { this.cleanup(); reject(new Error("Not recording")); return }
+      const done = () => {
+        const durationMs = Math.min(MAX_MS, (this.endedAt || Date.now()) - this.startedAt);
         this.cleanup();
         resolve({ blob: new Blob(this.chunks, { type: this.mime }), mime: this.mime, startedAt: this.startedAt, durationMs, draftId: this.draftId });
       };
+      if (rec.state === "inactive") { done(); return } // already stopped by the phone
+      rec.onstop = done;
       rec.stop();
     });
   }
@@ -112,7 +121,7 @@ export class VoiceRecorder {
 
   // Let go of the mic straight away, so the phone's orange mic dot goes off.
   private cleanup() {
-    clearInterval(this.tick); cancelAnimationFrame(this.raf);
+    active.delete(this.draftId); clearInterval(this.tick); cancelAnimationFrame(this.raf);
     this.stream?.getTracks().forEach(t => t.stop());
     this.ctx?.close().catch(() => {});
     this.wake?.release().catch(() => {});

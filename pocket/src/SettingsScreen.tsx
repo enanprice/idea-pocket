@@ -1,13 +1,13 @@
 // Settings: sign-in, backup status, storage, privacy, and links to the demo and the old app.
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "./db";
+import { countWaiting, db } from "./db";
 import { deleteAccount, sendCode, signOut, verifyCode } from "./cloud";
 import { requestSync, useSyncState } from "./syncManager";
 import { runOldImport } from "./importOld";
 import { ECHO_EVENT } from "./Echo";
 import { InstallCard, RemindersCard } from "./Reminders";
-import { AI_OFF } from "./sync";
+import { AI_OFF, isNetworkError } from "./sync";
 import { phoneWordsOn, setPhoneWords, speechAvailable } from "./speech";
 import type { Sensitivity } from "./recurrence";
 import { saveCopy } from "./exportIdeas";
@@ -21,7 +21,7 @@ const ago = (t?: number) => {
 
 export default function SettingsScreen() {
   const sync = useSyncState();
-  const waiting = useLiveQuery(() => db.notes.where("status").equals("local").count(), [], 0);
+  const waiting = useLiveQuery(() => countWaiting(db), [], 0);
   const failing = useLiveQuery(() => db.notes.where("status").equals("local").filter(n => !!n.syncError).first(), [], undefined);
   const total = useLiveQuery(() => db.notes.count(), [], 0);
   const unwritten = useLiveQuery(() => db.notes.where("status").equals("uploaded").toArray(), [], []);
@@ -42,7 +42,7 @@ export default function SettingsScreen() {
         ) : (<>
           <p className="muted">Signed in as <b className="ink">{sync.email}</b></p>
           <p className="status-line">
-            {waiting === 0 ? <><span className="dot ok" /> Everything is backed up</> : <><span className="dot wait" /> {waiting} waiting to upload</>}
+            {waiting === 0 ? <><span className="dot ok" /> Everything is backed up</> : <><span className="dot wait" /> {waiting} change{waiting === 1 ? "" : "s"} waiting to back up</>}
           </p>
           {sync.last?.schemaOld && <p className="warn-box">Your Supabase tables are from before Review existed. In Supabase › SQL Editor, paste <code>supabase/schema.sql</code> and press Run once. Until then, verdicts, first steps and replies stay on this phone (notes still back up).</p>}
           {unwritten.length > 0 && tProblem !== AI_OFF && <p className="status-line"><span className="dot wait" /> {unwritten.length} waiting to be written out</p>}
@@ -63,11 +63,7 @@ export default function SettingsScreen() {
 
       <WordsCard />
 
-      <ColoursCard />
-
       <RemindersCard />
-
-      <EchoCard />
 
       <StorageCard />
 
@@ -77,7 +73,17 @@ export default function SettingsScreen() {
         <a className="demo-link" href={import.meta.env.BASE_URL + "privacy.html"}>Privacy in full</a>
       </div>
 
-      <OldAppCard />
+      <div className="card">
+        <h2>Space photos</h2>
+        <p className="muted small">The sky, galaxy and clouds in the Web are real photographs, cropped and recoloured: <a href="https://www.eso.org/public/images/eso0932a/">Milky Way, ESO/S. Brunier</a>; <a href="https://www.eso.org/public/images/eso9845d/">NGC 1232, ESO</a>; <a href="https://www.eso.org/public/images/eso1103a/">Orion Nebula, ESO/Igor Chekalin</a>; <a href="https://www.eso.org/public/images/eso0936a/">Lagoon Nebula, ESO</a>; <a href="https://www.eso.org/public/images/eso1250a/">Carina Nebula, ESO. Acknowledgement: VPHAS+ Consortium/Cambridge Astronomical Survey Unit</a>; <a href="https://www.eso.org/public/images/eso0907a/">Helix Nebula, ESO</a>. Sun and planet surfaces: <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a>. All used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+      </div>
+
+      <details className="rv-section settings-more">
+        <summary><h3>More settings</h3></summary>
+        <ColoursCard />
+        <EchoCard />
+        <OldAppCard />
+      </details>
 
       <div className="card">
         <h2>More</h2>
@@ -111,7 +117,7 @@ function SignIn() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const go = async (f: () => Promise<void>) => { setBusy(true); setErr(""); try { await f() } catch (e) { setErr((e as Error)?.message || String(e)) } finally { setBusy(false) } };
+  const go = async (f: () => Promise<void>) => { setBusy(true); setErr(""); try { await f() } catch (e) { setErr(isNetworkError(e) ? "Couldn't connect. Check your signal and try again." : (e as Error)?.message || String(e)) } finally { setBusy(false) } };
 
   if (!sent) return (
     <form onSubmit={e => { e.preventDefault(); go(async () => { await sendCode(email); localStorage.setItem("pocket-email", email.trim()); setSent(true) }) }}>

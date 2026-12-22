@@ -39,7 +39,7 @@ export type Link = {
 // A tight knot of 3+ linked ideas.
 export type Constellation = { id: string; ideaIds: string[]; title: string; text: string };
 
-export type WebData = { topics: Topic[]; ideas: Idea[]; links: Link[]; constellations: Constellation[] };
+export type WebData = { topics: Topic[]; ideas: Idea[]; links: Link[]; constellations: Constellation[]; hidden?: number }; // hidden: older ideas left out to keep it readable
 
 export type Selection =
   | { kind: "topic"; id: string }
