@@ -3,7 +3,7 @@
   --serif: "Twiceover Garamond", "EB Garamond", Garamond, Georgia, serif;
   position: fixed; inset: 0; z-index: 40; overflow-y: auto; overscroll-behavior: contain; color: var(--ink); background: #100f0c;
   font: calc(var(--u) * 1.059)/1.5 var(--serif); animation: dig-in .22s ease both; }
-.dig button { font: inherit; color: inherit; cursor: pointer; }
+:where(.dig) button { font: inherit; color: inherit; cursor: pointer; }
 .dig-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: max(10px, env(safe-area-inset-top)) 22px 8px; background: #100f0cf2; border-bottom: 1px solid var(--line); }
 .dig-back { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font-size: calc(var(--u) * 1.000); }
 .dig-kicker { font-size: calc(var(--u) * 1.000); letter-spacing: .06em; text-transform: none; font-variant-caps: all-small-caps; color: var(--muted); }
@@ -84,3 +84,18 @@
 
 @keyframes dig-in { from { opacity: 0; transform: translateY(10px) } }
 @media (prefers-reduced-motion: reduce) { .dig, .dig-orbit i { animation: none } }
+
+/* questions, then a plan */
+.dig-ask { display: grid; gap: 14px; }
+.dig-ask > p { margin: 0; }
+.dig-ask ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 22px; }
+.dig-ask li { display: grid; gap: 8px; }
+.dig-ask label { font-size: calc(var(--u) * 1.235); line-height: 1.35; }
+.dig-ask textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 3px; background: #e9e2d008; color: var(--ink); font: inherit; font-size: max(16px, calc(var(--u) * 1.059)); resize: vertical; }
+.dig-ask textarea:focus { outline: none; border-color: var(--ink); }
+.dig-mic { justify-self: start; min-height: 44px; padding: 0 16px; border: 1px solid var(--line2); border-radius: 3px; background: none; }
+.dig-mic.on { border-color: #d0684f; color: #e58a72; }
+.dig-go:disabled { opacity: .45; cursor: default; }
+.dig-go.quiet { background: none; color: var(--ink); border-color: var(--line2); }
+.dig-links { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.dig-out { margin: 34px 0 12px; padding-top: 18px; border-top: 1px solid var(--line2); font-size: calc(var(--u) * 1.412); font-weight: 400; }

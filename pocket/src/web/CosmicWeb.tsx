@@ -10,7 +10,7 @@ import { Layer } from "../useSheet";
 import type { Report } from "../research";
 import "./web.css";
 
-export type DigTarget = { title: string; sub?: string; runKey: string; load: () => Promise<{ at: number; report: Report } | undefined>; run: () => Promise<Report>; blocked?: string };
+export type DigTarget = { ideaId?: string; title: string; sub?: string; runKey: string; load: () => Promise<{ at: number; report: Report } | undefined>; run: () => Promise<Report>; blocked?: string };
 type Props = {
   data: WebData;
   dig?: (ideaIds: string[]) => DigTarget;  // research one idea, or two linked ones together

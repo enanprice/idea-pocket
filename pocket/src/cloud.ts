@@ -1,6 +1,7 @@
 // The connection to Supabase (sign-in, database and file storage).
 // The two settings below are public by design: Supabase's row-level security rules (supabase/schema.sql)
 // are what stop anyone but you reading your notes. Real secrets (AI keys) never go in the app.
+import type { Plan } from "./expand";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { BASE_COLS, RemoteError, type Remote, type RemoteNote, type RemoteTopic } from "./sync";
 
@@ -131,6 +132,20 @@ export async function suggestNextStep(id: string): Promise<string> {
   const r = await callFunction(supabase, { action: "next", id }) as { nextStep?: string };
   if (!r?.nextStep) throw new Error("No suggestion came back. Try again later.");
   return r.nextStep;
+}
+
+// Expanding an idea: two or three questions about it, then a plan from the answers. `not`: questions already asked.
+export async function askAbout(id: string, not: string[]): Promise<string[]> {
+  if (!supabase) throw new Error("Cloud backup isn't set up yet.");
+  const r = await callFunction(supabase, { action: "ask", id, not }) as { questions?: string[] };
+  if (!r?.questions?.length) throw new Error("No questions came back. Try again later.");
+  return r.questions;
+}
+export async function planFor(id: string, answers: { q: string; a: string }[]): Promise<Plan> {
+  if (!supabase) throw new Error("Cloud backup isn't set up yet.");
+  const r = await callFunction(supabase, { action: "plan", id, answers }) as { plan?: Plan };
+  if (!r?.plan) throw new Error("No plan came back. Try again later.");
+  return r.plan;
 }
 
 // "Dig deeper": the AI searches the web about an idea (or about two linked ideas together). Takes a minute or two.

@@ -1,7 +1,8 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
-import { countWaiting, deleteNote, PocketDB, recoverDrafts, saveRecording } from "./db";
+import { countWaiting, deleteNote, emptyBin, PocketDB, recoverDrafts, saveRecording } from "./db";
 import { ideasAsText } from "./exportIdeas";
+import { answered, getQuestions, makePlan, savedExpansion, setAnswer } from "./expand";
 import { search } from "./search";
 
 let d: PocketDB, i = 0;
@@ -31,6 +32,20 @@ describe("rescuing a cut-off recording", () => {
     expect(await recoverDrafts(d, undefined, 8000)).toHaveLength(0);
     expect(await recoverDrafts(d)).toHaveLength(1);
   });
+});
+
+it("answers are kept under the idea even if the plan fails, change with it, and go for good with it", async () => {
+  fresh();
+  const n = await save(), P = { what: "w", steps: ["s"], sink: "", check: "" };
+  await getQuestions(d, n.id, async () => ["Hot or cold?", "Who drives?"]);
+  await setAnswer(d, n.id, 1, "Me"); await expect(makePlan(d, n, async () => { throw new Error("off") })).rejects.toThrow("off");
+  const adds = () => d.notes.filter(x => x.replyTo === n.id).toArray();
+  expect((await adds()).map(a => a.transcript)).toEqual(["Who drives?\nMe"]);
+  await setAnswer(d, n.id, 0, "Hot"); await makePlan(d, n, async () => P);
+  expect((await adds()).map(a => a.transcript)).toEqual(["Hot or cold?\nHot\n\nWho drives?\nMe"]);
+  const e = (await savedExpansion(d, n.id))!; expect(e.plan).toEqual(P); expect(answered(e)).toHaveLength(2);
+  await deleteNote(d, n.id); expect(await d.research.count()).toBe(1);
+  await emptyBin(d, [n.id]); expect(await d.research.count()).toBe(0);
 });
 
 it("counts unsent edits and deletions as waiting, not just new ideas", async () => {

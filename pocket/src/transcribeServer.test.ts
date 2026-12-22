@@ -32,6 +32,8 @@ function deps(p: Partial<Deps> = {}) {
     embed: vi.fn(async (texts: string[]) => texts.map((_, i) => [0.123456, i, 1])),
     getReplies: async () => ["Maybe start with office workers", "Ask the market manager about a pitch"],
     makeNextStep: vi.fn(async () => "Email the market manager about a Saturday pitch."),
+    askQuestions: vi.fn(async () => ["Which market?", " Which market? ", "", "Cold all year, or summer only?", "Third?", "Fourth?"]),
+    makePlan: vi.fn(async () => ({ what: "Cold brew at the station", steps: ["Ask the station", "", "Brew ten bottles", "Sell them", "A fourth"], sink: "Winter", check: "Try one cold week", junk: 1 })),
     pushPublicKey: async () => "BPublicKey",
     mySubs: async () => [],
     sendPush: vi.fn(async () => "ok" as const),
@@ -244,6 +246,35 @@ describe("dig deeper (research)", () => {
     expect(r.found[1].source).toBe(0); // pointed at a source that doesn't exist
     expect(r.numbers.map(c => c.title)).toEqual(["Price of a cold brew"]);
     expect(cleanReport({})).toBeNull();
+  });
+});
+
+describe("expanding an idea: questions, then a plan", () => {
+  const written = note({ transcript: "Sell cold brew at the market", title: "Cold brew stand" });
+  const answers = [{ q: "Which market?", a: "The station one" }];
+  it("asks at most three different questions, and can be told which were asked before", async () => {
+    const d = deps({ getNote: async () => written });
+    const r = await handle({ id: "n1", action: "ask", not: ["Old one?", 7] }, d);
+    expect(r).toEqual({ status: 200, body: { questions: ["Which market?", "Cold all year, or summer only?", "Third?"] } });
+    expect(d.askQuestions).toHaveBeenCalledWith(expect.objectContaining({ said: "Sell cold brew at the market" }), ["Old one?"]);
+    expect(d.used).toMatchObject({ ai: 1, research: 0 });
+  });
+  it("makes a checked plan, and doesn't send answers twice when they're already backed up", async () => {
+    const d = deps({ getNote: async () => written, getReplies: async () => ["A thought", "Which market?\nThe station one"] });
+    const r = await handle({ id: "n1", action: "plan", answers }, d);
+    expect(r.body.plan).toEqual({ what: "Cold brew at the station", steps: ["Ask the station", "Brew ten bottles", "Sell them"], sink: "Winter", check: "Try one cold week" });
+    expect(d.makePlan).toHaveBeenCalledWith(expect.objectContaining({ replies: ["A thought"] }), answers);
+  });
+  it("needs words and an answer, stops at the limit, refunds failures, and is off without a key", async () => {
+    const mine = { getNote: async () => written };
+    expect((await handle({ id: "n1", action: "ask" }, deps())).status).toBe(409);
+    for (const bad of [undefined, "x", [null], [{ q: "Which?", a: "  " }]]) expect((await handle({ id: "n1", action: "plan", answers: bad }, deps(mine))).status).toBe(400);
+    expect((await handle({ id: "someone-elses", action: "ask" }, deps())).status).toBe(404);
+    expect((await handle({ id: "n1", action: "ask" }, deps({ ...mine, limits: { transcribe: 0, ai: 0, embed: 0, push: 0, research: 5 } }))).status).toBe(429);
+    const broken = deps({ ...mine, makePlan: async () => ({}) });
+    expect((await handle({ id: "n1", action: "plan", answers }, broken)).status).toBe(502); expect(broken.used.ai).toBe(0);
+    const off = deps({ ...mine, features: { openai: true, claude: false } });
+    expect(await handle({ id: "n1", action: "ask" }, off)).toMatchObject({ status: 503, body: { code: "off" } }); expect(off.used.ai).toBe(0);
   });
 });
 
