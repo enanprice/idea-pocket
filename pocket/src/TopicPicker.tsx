@@ -1,11 +1,12 @@
 // Straight after recording: "Where does this go?" Pick a topic, a subtopic inside one, make a new one, or leave the
 // idea floating with no topic at all. The recording is already saved before this shows, so closing the app here loses nothing.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { addTopic, db, editNote, type Note, type Topic } from "./db";
+import { addTopic, db, editNote, topicPath, type Note, type Topic } from "./db";
 import { topicColours } from "./topicColors";
 import { requestSync } from "./syncManager";
+import { suggestTopic } from "./topicHint";
 import { useSheet } from "./useSheet";
 
 export const LAST_TOPIC = "pocket-last-topic";
@@ -13,7 +14,15 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 
 // `moving`: used from the Library to move an idea that already exists (no "saved", and the bottom link just cancels).
 export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { note: Note; heard?: string; onDone: (topicId: string | null) => void; onUndo: () => void; moving?: boolean }) {
-  const topics = useLiveQuery(() => db.topics.toArray(), [], [] as Topic[]);
+  const hint = useRef<string | null | undefined>(undefined); // worked out once, with the first list, so nothing moves under your thumb
+  const topics = useLiveQuery(async () => {
+    const list = await db.topics.toArray();
+    if (hint.current === undefined) {
+      const all = await db.notes.toArray(), n = all.find(x => x.id === note.id) || note; // it may have been written out since
+      hint.current = suggestTopic(heard || `${n.title || ""} ${n.transcript || ""}`, list, all, n.id);
+    }
+    return list;
+  }, [], [] as Topic[]);
   const colours = useMemo(() => topicColours(topics), [topics]);
   const ref = useSheet<HTMLDivElement>(() => (moving ? onUndo() : onDone(note.topicId))); // Escape never deletes: the idea stays where it is
   const [q, setQ] = useState("");
@@ -28,6 +37,7 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
   const f = fold(q.trim());
   const match = (t: Topic) => !f || fold(t.name).includes(f);
   const shown = mains.filter(m => match(m) || subsOf(m.id).some(match));
+  const fits = !q.trim() && hint.current !== note.topicId ? topics.find(t => t.id === hint.current) : undefined;
   const exact = topics.some(t => fold(t.name) === f);
 
   const pick = async (id: string | null) => {
@@ -44,6 +54,10 @@ export default function TopicPicker({ note, heard, onDone, onUndo, moving }: { n
         {!moving && <p className="picker-saved">Saved</p>}
         <h2 id="picker-h" className="picker-h">{moving ? "Move to…" : "Where does it go?"}</h2>
         {said && <p className="picker-said">“{said.length > 140 ? said.slice(0, 140) + "…" : said}”</p>}
+
+        {fits && <button className="picker-main picker-hint" style={{ ["--c" as string]: colours.get(fits.id) }} onClick={() => pick(fits.id)}>
+          <span className="dot" aria-hidden="true" />{topicPath(topics, fits.id)}<small>sounds like this one</small>
+        </button>}
 
         <input className="field picker-q" type="search" enterKeyHint="done" placeholder={topics.length ? "Find or name a topic" : "Name a topic, e.g. Music"} value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={e => { if (e.key !== "Enter" || !q.trim()) return;

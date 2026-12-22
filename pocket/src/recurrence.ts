@@ -58,12 +58,12 @@ const STOP = new Set(("the and for that this with have just like what when then 
   "really maybe think thing things something going want need know also because been being from into your you yeah okay right " +
   "get got make made some more very much will can one two its it's i'm i've don't dont actually basically kind sort lot").split(" "));
 const stem = (w: string) => { w = w.replace(/'s$/, ""); return w.replace(/(ing|ed|es|s)$/, m => (w.length - m.length >= 3 && !w.endsWith("ss") ? "" : m)) };
+// The words that carry the meaning, with their endings trimmed ("recorded" and "recording" are both "record").
+export const keyWords = (text: string) => (text.toLowerCase().match(/[a-z0-9']+/g) || []).filter(w => w.length >= 3 && !STOP.has(w)).map(stem);
 export const WORD_DIM = 512;
 export function wordPrint(text: string): number[] {
   const v = new Array<number>(WORD_DIM).fill(0);
-  for (const raw of text.toLowerCase().match(/[a-z0-9']+/g) || []) {
-    if (raw.length < 3 || STOP.has(raw)) continue;
-    const w = stem(raw);
+  for (const w of keyWords(text)) {
     let h = 2166136261; for (let i = 0; i < w.length; i++) h = Math.imul(h ^ w.charCodeAt(i), 16777619); // FNV-1a hash
     v[(h >>> 0) % WORD_DIM] += 1;
   }

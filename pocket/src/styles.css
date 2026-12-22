@@ -144,6 +144,7 @@ mark { background: #d9aa4e33; color: inherit; padding: 0 1px; }
 .picker-main .dot, .picker-topic .dot { flex: none; width: 7px; height: 7px; background: var(--c); }
 .picker-main small { margin-left: auto; color: var(--faint); font-size: calc(var(--u) * 0.882); font-style: italic; }
 .picker-main.on { color: var(--c); }
+.picker-hint { padding: 8px 14px; border: 1px solid var(--c); border-radius: 3px; } .picker-hint small { flex: none; color: var(--muted); }
 .picker-addsub { flex: none; min-width: 56px; border: 0; background: none; color: var(--faint); font-size: calc(var(--u) * 0.882); font-style: italic; }
 .picker-subs { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0 0 12px 21px; }
 .picker-sub { min-height: 36px; padding: 0; border: 0; background: none; color: var(--muted); font-size: calc(var(--u) * 1.000); font-style: italic; }
