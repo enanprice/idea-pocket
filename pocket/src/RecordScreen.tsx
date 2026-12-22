@@ -3,7 +3,7 @@
 import { Echo, useEchoes } from "./Echo";
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { addWritten, countWaiting, db, saveRecording, topicPath, type Note } from "./db";
+import { addWritten, countWaiting, db, LANDING, saveRecording, topicPath, type Note } from "./db";
 import TopicPicker from "./TopicPicker";
 import { deleteWithUndo, say } from "./Undo";
 import { type Finished, MAX_MS, micErrorMessage, VoiceRecorder, WARN_MS } from "./recorder";
@@ -150,7 +150,7 @@ export default function RecordScreen({ rescued, onSeen }: { rescued: number; onS
           {count > 0 && sync.configured && sync.signedIn && (waiting ? ` · ${waiting} waiting to upload` : " · all backed up")}
         </p>
       </div>
-      {picking && <TopicPicker note={picking.note} heard={picking.heard} onDone={id => { setSaved(s => (s ? { ...s, topicId: id } : s)); setPicking(null) }} onUndo={async () => { await deleteWithUndo(picking.note.id); setSaved(null); setPicking(null) }} />}
+      {picking && <TopicPicker note={picking.note} heard={picking.heard} onDone={id => { localStorage.setItem(LANDING, picking.note.id); setSaved(s => (s ? { ...s, topicId: id } : s)); setPicking(null) }} onUndo={async () => { await deleteWithUndo(picking.note.id); setSaved(null); setPicking(null) }} />}
     </section>
   );
 }
@@ -184,6 +184,7 @@ function SavedCard({ note, topic, onDelete, onMove }: { note: Note; topic: strin
       <p className="saved-meta">{note.noAudio ? "written" : clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where} · back tomorrow</p>
       <div className="saved-row">
         {!note.noAudio && <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>}
+        <button className="play" onClick={() => dispatchEvent(new CustomEvent("pocket-tab", { detail: "web" }))}>Watch it land</button>
         <button className="undo" onClick={onDelete}>Delete</button>
       </div>
       {live && group && <Echo note={live} group={group} compact />}
