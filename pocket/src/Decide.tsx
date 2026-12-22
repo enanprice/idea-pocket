@@ -10,7 +10,7 @@ import { suggestNextStep } from "./cloud";
 // The verdict after a second look. Stored as do / park / kill; shown in plain words.
 export const DECISION_LABEL: Record<Decision, string> = { do: "Started", park: "Later", kill: "Dropped" };
 
-// The three buttons. `onDecided` lets Review move on (and offer Undo).
+// The three buttons, in the order you swipe: drop on the left, start on the right. `onDecided` lets Review move on (and offer Undo).
 // `also`: other times you said the same idea (step 6). With the box ticked, they get the same verdict.
 export function DecideButtons({ note, onDecided, also = [] }: { note: Note; onDecided?: (d: Decision, before: Note, alsoBefore: Note[]) => void; also?: Note[] }) {
   const [parking, setParking] = useState(false);
@@ -43,9 +43,9 @@ export function DecideButtons({ note, onDecided, also = [] }: { note: Note; onDe
   return (
     <div className="decide">
       <div className="decide-row">
-        <button className={"dbtn do" + (note.decision === "do" ? " on" : "")} onClick={() => go("do")}>Start it</button>
-        <button className={"dbtn park" + (note.decision === "park" ? " on" : "")} onClick={() => setParking(true)}>Later</button>
         <button className={"dbtn kill" + (note.decision === "kill" ? " on" : "")} onClick={() => go("kill")}>Drop it</button>
+        <button className={"dbtn park" + (note.decision === "park" ? " on" : "")} onClick={() => setParking(true)}>Later</button>
+        <button className={"dbtn do" + (note.decision === "do" ? " on" : "")} onClick={() => go("do")}>Start it</button>
       </div>
       {box}
     </div>
