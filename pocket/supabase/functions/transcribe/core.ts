@@ -26,7 +26,9 @@ export type Deps = {
   getTexts(ids: string[]): Promise<{ id: string; title: string | null; transcript: string | null }[]>; // your own notes only
   embed(texts: string[]): Promise<number[][]>;             // step 6: a "meaning fingerprint" per text
   getReplies(id: string): Promise<string[]>;               // words of the idea's voice replies (step 5), oldest first
-  makeNextStep(idea: { title: string; said: string; replies: string[] }): Promise<string | null>;
+  makeNextStep(idea: Idea): Promise<string | null>;
+  askQuestions(idea: Idea, not: string[]): Promise<unknown>; // not: questions already asked
+  makePlan(idea: Idea, answers: Answer[]): Promise<unknown>;
   save(id: string, transcript: string, title: string): Promise<void>;
   // the redesign: "Dig deeper" (Claude searches the web and reads sources) and topic colours chosen by meaning
   research(input: ResearchInput): Promise<unknown>;        // returns the report before cleanReport() checks it
@@ -68,6 +70,7 @@ export const safeMessage = (e: unknown) => String((e as { message?: string })?.m
 export const OFF = {
   openai: { status: 503, body: { code: "off", error: "AI writing-out is switched off (no OpenAI key yet)." } },
   claude: { status: 503, body: { code: "off", error: "Suggestions are switched off (no Anthropic key yet)." } },
+  expand: { status: 503, body: { code: "off", error: "Questions and plans aren't switched on yet. Nothing was used." } },
   research: { status: 503, body: { code: "off", error: "Digging deeper needs the Anthropic key on your server. Nothing was used." } }
 } as const;
 
@@ -93,6 +96,7 @@ export async function handle(body: unknown, deps: Deps): Promise<Reply> {
   const note = await deps.getNote(id);
   if (!note) return { status: 404, body: { error: "That note isn't on the server yet." } };
   if (b.action === "next") return deps.features.claude ? nextStep(note, deps) : { ...OFF.claude };
+  if (b.action === "ask" || b.action === "plan") return deps.features.claude ? expand(note, b, deps) : { ...OFF.expand };
   if (b.action === "research") return deps.features.claude ? research(note, (b as { with?: unknown }).with, deps) : { ...OFF.research };
   const wantTitle = b.title !== false; // voice replies don't need one
   if (note.transcript !== null && note.title) return { status: 200, body: { transcript: note.transcript, title: note.title } }; // already done: free
@@ -125,23 +129,60 @@ export async function handle(body: unknown, deps: Deps): Promise<Reply> {
 
 // Step 5: one small first step for an idea you've decided to do. Uses one AI call; saves nothing (the phone does).
 export const MAX_CONTEXT = 6000; // characters of what you said sent to Claude, so one call stays small
+export type Idea = { title: string; said: string; replies: string[] };
+async function gather(note: ServerNote, deps: Deps, skip: (reply: string) => boolean = () => false): Promise<Idea> {
+  const replies = (await deps.getReplies(note.id).catch(() => [])).filter(r => r && !skip(r));
+  let room = MAX_CONTEXT;
+  const said = note.transcript!.slice(0, room); room -= said.length;
+  const kept: string[] = [];
+  for (const r of replies) { if (room <= 0) break; kept.push(r.slice(0, room)); room -= r.length }
+  return { title: note.title || wordsTitle(note.transcript!), said, replies: kept };
+}
 async function nextStep(note: ServerNote, deps: Deps): Promise<Reply> {
   if (!note.transcript) return { status: 409, body: { error: "This idea hasn't been written out yet. Try again once it has words." } };
   if (!(await deps.takeQuota("ai", deps.limits.ai)))
     return { status: 429, body: { error: `Today's limit of ${deps.limits.ai} AI calls is used up.`, retryAt: nextReset() } };
   try {
-    const replies = (await deps.getReplies(note.id).catch(() => [])).filter(Boolean);
-    let room = MAX_CONTEXT;
-    const said = note.transcript.slice(0, room); room -= said.length;
-    const kept: string[] = [];
-    for (const r of replies) { if (room <= 0) break; kept.push(r.slice(0, room)); room -= r.length }
-    const step = cleanStep(await deps.makeNextStep({ title: note.title || wordsTitle(note.transcript), said, replies: kept }));
+    const step = cleanStep(await deps.makeNextStep(await gather(note, deps)));
     if (!step) throw new Error("no suggestion came back");
     return { status: 200, body: { nextStep: step } };
   } catch (e) {
     await deps.refundQuota("ai").catch(() => {});
     return { status: 502, body: { error: "Couldn't get a suggestion: " + safeMessage(e) } };
   }
+}
+
+// Expanding an idea: "ask" gives two or three questions about it, "plan" turns the answers into a short plan.
+// One AI call each, no web search. Nothing is saved here; the phone keeps both.
+export type Answer = { q: string; a: string };
+export type Plan = { what: string; steps: string[]; sink: string; check: string };
+async function expand(note: ServerNote, b: { action?: unknown; not?: unknown; answers?: unknown }, deps: Deps): Promise<Reply> {
+  if (!note.transcript) return { status: 409, body: { error: "This needs the idea written out first. Try again once it has words." } };
+  const answers = arr(b.answers, 3).map(x => ({ q: str(x?.q, 200), a: str(x?.a, 1000) })).filter(x => x.q && x.a);
+  if (b.action === "plan" && !answers.length) return { status: 400, body: { error: "Answer at least one question first." } };
+  const not = (Array.isArray(b.not) ? b.not : []).slice(0, 3).map(q => str(q, 200)).filter(Boolean);
+  if (!(await deps.takeQuota("ai", deps.limits.ai)))
+    return { status: 429, body: { error: "That's all the AI help for today. Your idea and answers are kept.", retryAt: nextReset() } };
+  try {
+    if (b.action === "ask") {
+      const questions = cleanQuestions(await deps.askQuestions(await gather(note, deps), not));
+      if (!questions.length) throw new Error("no questions came back");
+      return { status: 200, body: { questions } };
+    }
+    // the answers may already be backed up as an add-on: don't send them twice
+    const plan = cleanPlan(await deps.makePlan(await gather(note, deps, r => r.startsWith(answers[0].q)), answers));
+    if (!plan) throw new Error("no plan came back");
+    return { status: 200, body: { plan } };
+  } catch (e) {
+    await deps.refundQuota("ai").catch(() => {});
+    return { status: 502, body: { error: (b.action === "ask" ? "Couldn't think of questions: " : "Couldn't write the plan: ") + safeMessage(e) } };
+  }
+}
+export const cleanQuestions = (raw: unknown) => [...new Set((Array.isArray(raw) ? raw : []).map(q => str(q, 200)).filter(Boolean))].slice(0, 3);
+export function cleanPlan(raw: unknown): Plan | null {
+  const p = (raw || {}) as Record<string, unknown>;
+  const plan = { what: str(p.what, 500), steps: (Array.isArray(p.steps) ? p.steps : []).map(x => str(x, 240)).filter(Boolean).slice(0, 3), sink: str(p.sink, 300), check: str(p.check, 300) };
+  return plan.what && plan.steps.length ? plan : null;
 }
 
 export function cleanStep(t: unknown): string | null {

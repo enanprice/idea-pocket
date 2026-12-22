@@ -7,6 +7,7 @@ const layers: Layer[] = [];
 let ours = 0; // back steps we took ourselves, to tidy up after a layer closed by a button
 
 if (typeof window !== "undefined") {
+  if (history.state) history.replaceState(null, ""); // reloaded with something open: it isn't open now, so back mustn't reopen it
   addEventListener("popstate", e => {
     if (ours) { ours--; e.stopImmediatePropagation(); return }
     const top = [...layers].reverse().find(l => l.step);

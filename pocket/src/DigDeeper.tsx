@@ -1,15 +1,18 @@
-// The "Dig deeper" page: what the AI found on the web about an idea, laid out as a short report with real charts.
+// The "Dig deeper" page. For one idea: questions, then a plan (Expand.tsx), with web research as an optional extra.
+// For a link between two ideas: just the research, laid out as a short report with real charts.
 // Used from the Library (one idea) and from the web (an idea, or the link between two).
 import { useSheet } from "./useSheet";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChartView } from "./Charts";
+import Expand from "./Expand";
 import { COST_NOTE, type Report } from "./research";
 import "./dig.css";
 
 type Saved = { at: number; report: Report };
 type Props = {
   title: string;                       // the idea, or "A ↔ B" for a link
+  ideaId?: string;                     // one real idea: ask questions and make a plan first
   sub?: string;                        // e.g. the topic
   load: () => Promise<Saved | undefined>;
   run: () => Promise<Report>;
@@ -25,7 +28,7 @@ const running = new Map<string, Promise<Report>>();
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, "") } catch { return u } };
 const when = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-export default function DigDeeper({ title, sub, load, run, blocked, runKey, onUseStep, onClose }: Props) {
+export default function DigDeeper({ ideaId, title, sub, load, run, blocked, runKey, onUseStep, onClose }: Props) {
   const [saved, setSaved] = useState<Saved | null | undefined>(undefined);
   const [busy, setBusy] = useState(running.has(runKey));
   const [err, setErr] = useState("");
@@ -58,6 +61,8 @@ export default function DigDeeper({ title, sub, load, run, blocked, runKey, onUs
         <h1 className="dig-title">{title}</h1>
         {sub && <p className="dig-sub">{sub}</p>}
 
+        {ideaId && <Expand id={ideaId} blocked={blocked} />}
+        {ideaId && <h2 className="dig-out">What’s out there</h2>}
         {saved === undefined ? null : busy ? (
           <div className="dig-busy" aria-live="polite">
             <span className="dig-orbit" aria-hidden="true"><i /><i /><i /></span>
@@ -68,7 +73,7 @@ export default function DigDeeper({ title, sub, load, run, blocked, runKey, onUs
           <div className="dig-intro">
             <p>Looks this idea up on the web: who already does it, real numbers, where it could go, and what would have to be true. Every fact links to its source.</p>
             {err && <p className="dig-err">{err}</p>}
-            {blocked ? <p className="dig-blocked">{blocked}</p> : <button className="dig-go" onClick={start}>Dig deeper</button>}
+            {blocked ? !ideaId && <p className="dig-blocked">{blocked}</p> : <button className={ideaId ? "dig-go quiet" : "dig-go"} onClick={start}>{ideaId ? "Look it up" : "Dig deeper"}</button>}
             <p className="dig-cost">{COST_NOTE}</p>
           </div>
         ) : (
@@ -107,7 +112,7 @@ export default function DigDeeper({ title, sub, load, run, blocked, runKey, onUs
               <ul className="dig-risks">{r.risks.map((k, i) => <li key={i}><p>{k.risk}</p>{k.check && <p className="dig-check"><span>Check it:</span> {k.check}</p>}</li>)}</ul>
             </section>}
 
-            {r.questions.length > 0 && <section>
+            {!ideaId && r.questions.length > 0 && <section>
               <h2>Only you can answer</h2>
               <ul className="dig-qs">{r.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
             </section>}
@@ -119,7 +124,7 @@ export default function DigDeeper({ title, sub, load, run, blocked, runKey, onUs
 
             <footer className="dig-foot">
               <span>{r.demo ? "Demo report" : `Researched ${when(saved!.at)}`}</span>
-              {!blocked && !r.demo && <button className="linkish" onClick={start}>Dig again</button>}
+              {!blocked && !r.demo && <button className="linkish" onClick={start}>{ideaId ? "Look again" : "Dig again"}</button>}
             </footer>
             {err && <p className="dig-err">{err}</p>}
           </article>

@@ -29,5 +29,5 @@ export async function runResearch(id: string, withId?: string): Promise<Report> 
   return report;
 }
 
-// Rough cost of one run, for the explanation on screen. Two AI calls plus up to 6 web searches and 4 page reads.
-export const COST_NOTE = "About 20 to 50 cents each on your Anthropic bill. Five a day.";
+// Each run costs about 20 to 50 cents on the Anthropic bill (two AI calls, up to 6 web searches and 4 page reads), hence the limit.
+export const COST_NOTE = "Takes a minute or two. Five a day.";

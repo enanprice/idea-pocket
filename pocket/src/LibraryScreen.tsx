@@ -414,7 +414,7 @@ function NoteSheet({ note, topics, onClose, back, group }: { note: Note; topics:
         <button className="btn danger" onClick={remove}>Delete this idea</button>
       </div>
       {moving && <TopicPicker note={note} moving onDone={() => setMoving(false)} onUndo={() => setMoving(false)} />}
-      {digging && <DigDeeper title={displayTitle(note)} sub={known ? topicPath(topics, note.topicId) : undefined} runKey={researchKey(note.id)}
+      {digging && <DigDeeper ideaId={note.id} title={displayTitle(note)} sub={known ? topicPath(topics, note.topicId) : undefined} runKey={researchKey(note.id)}
         load={() => savedResearch(researchKey(note.id))} run={() => runResearch(note.id)} blocked={blocked}
         onUseStep={async step => { await editNote(db, note.id, { nextStep: step }); requestSync() }} onClose={() => setDigging(false)} />}
     </div>
@@ -423,7 +423,7 @@ function NoteSheet({ note, topics, onClose, back, group }: { note: Note; topics:
 
 // Why "Dig deeper" can't run right now, if it can't.
 export function digBlocked(sync: { configured: boolean; signedIn: boolean }, ...notes: Note[]): string | undefined {
-  if (!sync.configured || !sync.signedIn) return "Sign in to backup (in Settings) first: the research runs on Twiceover's server.";
+  if (!sync.configured || !sync.signedIn) return "Sign in to backup (in Settings) first: this runs on Twiceover's server.";
   if (!navigator.onLine) return "Digging deeper needs signal.";
   if (notes.some(n => n.status !== "transcribed" || !n.transcript)) return "This needs the idea written out first (it happens after it backs up).";
   return undefined;

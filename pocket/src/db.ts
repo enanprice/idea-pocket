@@ -124,14 +124,14 @@ export async function deleteNote(d: PocketDB, id: string, holdMs = 0) { await re
 // Deleted on another phone: the server already knows, and that phone has it in its Recently deleted.
 export async function dropNote(d: PocketDB, id: string) { await removeNote(d, id, false) }
 async function removeNote(d: PocketDB, id: string, here: boolean, holdMs = 0) {
-  await d.transaction("rw", [d.notes, d.audio, d.deletions, d.vectors, d.links, d.bin], async () => {
+  await d.transaction("rw", [d.notes, d.audio, d.deletions, d.vectors, d.links, d.bin, d.research], async () => {
     const notes = [await d.notes.get(id), ...await d.notes.filter(n => n.replyTo === id).toArray()].filter((n): n is Note => !!n), ids = notes.map(n => n.id);
     if (!notes.length) return;
     const links = [...await d.links.where("a").equals(id).toArray(), ...await d.links.where("b").equals(id).toArray()];
     if (here) {
       await d.bin.put({ id, at: Date.now(), notes, vector: await d.vectors.get(id), links });
       for (const n of notes) if (n.status !== "local") await d.deletions.put({ id: n.id, remotePath: n.remotePath, ...(holdMs ? { after: Date.now() + holdMs } : {}) });
-    } else await d.audio.bulkDelete(ids);
+    } else { await d.audio.bulkDelete(ids); for (const x of ids) await forget(d, x) }
     await d.notes.bulkDelete(ids); await d.vectors.delete(id); await d.links.bulkDelete(links.map(l => l.key));
   });
 }
@@ -160,11 +160,13 @@ export async function restoreNote(d: PocketDB, id: string) {
     for (const l of row.links) if (l.rejected || await d.notes.get(l.a === id ? l.b : l.a)) await d.links.put(l);
   });
 }
+// The plan, answers and research about an idea, including research on its links ("plan:id", "id", "link:a~b").
+const forget = (d: PocketDB, id: string) => d.research.filter(r => r.id.split(/[:~]/).includes(id)).delete();
 // Gone for good: one idea, or everything older than 30 days.
 export async function emptyBin(d: PocketDB, ids?: string[]) {
-  await d.transaction("rw", [d.notes, d.audio, d.bin], async () => {
+  await d.transaction("rw", [d.notes, d.audio, d.bin, d.research], async () => {
     const rows = ids ? await d.bin.bulkGet(ids) : await d.bin.where("at").below(Date.now() - BIN_DAYS * 86400e3).toArray();
-    for (const r of rows) if (r) { await d.bin.delete(r.id); for (const n of r.notes) if (!(await d.notes.get(n.id))) await d.audio.delete(n.id) }
+    for (const r of rows) if (r) { await d.bin.delete(r.id); for (const n of r.notes) if (!(await d.notes.get(n.id))) { await d.audio.delete(n.id); await forget(d, n.id) } }
   });
 }
 

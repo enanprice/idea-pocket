@@ -29,7 +29,7 @@ export default function RealWeb({ active = true }: { active?: boolean }) {
     const notes = ids.map(id => src.notes.find(n => n.id === id)!).filter(Boolean);
     const [a, b] = notes, key = researchKey(a.id, b?.id);
     return {
-      title: notes.map(displayTitle).join(" + "), sub: b ? "Two linked ideas, researched together" : a.topicId ? topicPath(src.topics, a.topicId) : undefined,
+      ideaId: b ? undefined : a.id, title: notes.map(displayTitle).join(" + "), sub: b ? "Two linked ideas, researched together" : a.topicId ? topicPath(src.topics, a.topicId) : undefined,
       runKey: key, load: () => savedResearch(key), run: () => runResearch(a.id, b?.id), blocked: digBlocked(sync, ...notes)
     };
   };
