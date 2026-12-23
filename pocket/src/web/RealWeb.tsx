@@ -6,7 +6,7 @@ import { useEchoes } from "../Echo";
 import { digBlocked } from "../LibraryScreen";
 import { researchKey, runResearch, savedResearch } from "../research";
 import { importanceOf, setImportance } from "../MoonSize";
-import { useSyncState } from "../syncManager";
+import { useAi, useSyncState } from "../syncManager";
 import CosmicWeb, { type DigTarget } from "./CosmicWeb";
 import { buildWeb } from "./fromNotes";
 
@@ -14,7 +14,7 @@ export const OPEN_NOTE = "pocket-open-note"; // the Library opens this idea when
 
 export default function RealWeb({ active = true }: { active?: boolean }) {
   const echoes = useEchoes();
-  const sync = useSyncState();
+  const ai = useAi(), sync = useSyncState();
   const src = useLiveQuery(async () => ({ notes: await db.notes.toArray(), topics: await db.topics.toArray(), links: await db.links.toArray() }), []);
   const built = useMemo(() => (src ? buildWeb(src.notes, src.topics, src.links, echoes) : null), [src, echoes]);
   // Only hand the scene a new web when something it draws changed; otherwise every sync would reset the view.
@@ -41,6 +41,6 @@ export default function RealWeb({ active = true }: { active?: boolean }) {
     };
   };
   const open = (id: string) => { sessionStorage.setItem(OPEN_NOTE, id); dispatchEvent(new CustomEvent("pocket-tab", { detail: "library" })) };
-  return <CosmicWeb data={data} dig={dig} onOpen={open} active={active} landing={landing} onLanded={landed}
+  return <CosmicWeb data={data} dig={ai ? dig : undefined} onOpen={open} active={active} landing={landing} onLanded={landed}
     sizes={sizes} onSize={(id, v) => { const n = src.notes.find(x => x.id === id); if (n) setImportance(echoes.get(id) || [n], v) }} />;
 }

@@ -160,6 +160,12 @@ export async function researchIdea(id: string, withId?: string): Promise<unknown
   return r.report;
 }
 
+// Is the server's AI switched on? Costs nothing: with no topics to colour, a server with a key just says "send some topics".
+export async function aiIsOn(sb: SupabaseClient): Promise<boolean | undefined> {
+  try { await callFunction(sb, { action: "colours", topics: [] }); return true }
+  catch (e) { const x = e as RemoteError; return x.code === "off" ? false : x.status === 400 ? true : undefined } // undefined: couldn't tell
+}
+
 // Topic colours picked by what each topic is about.
 export async function colourTopics(topics: { id: string; name: string; subs: string[] }[]): Promise<Record<string, { color: string; why: string }>> {
   if (!supabase) throw new RemoteError("No server", 0, undefined, true, "off");

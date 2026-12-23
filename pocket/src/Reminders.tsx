@@ -45,7 +45,7 @@ export function RemindersCard() {
 
   const blocked = isIOS() && !isStandalone() ? "Add Twiceover to your Home Screen first (see above). iPhone only sends notifications to Home Screen apps."
     : !pushSupported() ? "This browser can't show notifications."
-    : !sync.configured || !sync.signedIn ? "Sign in under Backup first: reminders are sent by Twiceover's server."
+    : !sync.configured || !sync.signedIn ? "Sign in under Backup first."
     : null;
 
   return (
@@ -70,7 +70,15 @@ export function RemindersCard() {
         </>
       )}
       {msg && <p className={msg.bad ? "warn-box" : "muted small"} role="status">{msg.text}</p>}
+    </div>
+  );
+}
 
+// Sending a first step to other apps. Rarely needed, so it sits under More settings.
+export function SendStepsCard() {
+  return (
+    <div className="card">
+      <h2>Send first steps to other apps</h2>
       <details className="more">
         <summary>Apple Reminders (optional)</summary>
         <p className="muted small">Web apps can't add reminders directly, so this uses a Shortcut you make once:</p>

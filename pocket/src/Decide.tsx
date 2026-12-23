@@ -3,7 +3,7 @@
 //  (Adding more to an idea, by voice or in writing, is in AddOns.tsx.)
 import { useEffect, useRef, useState } from "react";
 import { db, decide, editNote, PARK_FOR, type Decision, type Note } from "./db";
-import { requestSync, useSyncState } from "./syncManager";
+import { requestSync, useAi } from "./syncManager";
 import { suggestNextStep } from "./cloud";
 
 
@@ -25,7 +25,7 @@ export function DecideButtons({ note, onDecided, also = [] }: { note: Note; onDe
   const box = also.length > 0 && (
     <label className="echo-together">
       <input type="checkbox" checked={together} onChange={e => setTogether(e.target.checked)} />
-      Same verdict for the other {also.length === 1 ? "time" : `${also.length} times`} you said it
+      Same decision for the other {also.length === 1 ? "time" : `${also.length} times`} you said it
     </label>
   );
   if (parking) return (
@@ -54,14 +54,13 @@ export function DecideButtons({ note, onDecided, also = [] }: { note: Note; onDe
 
 // For a "Do": what's the first small step? Type one, or ask Claude for one (online, uses one AI call).
 export function NextStep({ note, onDone, inReview }: { note: Note; onDone?: () => void; inReview?: boolean }) {
-  const sync = useSyncState();
+  const ai = useAi();
   const [text, setText] = useState(note.nextStep || "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => { setText(note.nextStep || "") }, [note.id, note.nextStep]);
-  const canAsk = sync.configured && sync.signedIn && navigator.onLine && note.status === "transcribed" && !!note.transcript;
-  const why = !sync.configured || !sync.signedIn ? "Sign in to backup to get suggestions."
-    : !navigator.onLine ? "Suggestions need signal." : note.status !== "transcribed" || !note.transcript ? "Suggestions come once the idea is written out." : "";
+  const canAsk = navigator.onLine && note.status === "transcribed" && !!note.transcript;
+  const why = !navigator.onLine ? "Suggestions need signal." : note.status !== "transcribed" || !note.transcript ? "Suggestions come once the idea is written out." : "";
   const ask = async () => {
     setBusy(true); setErr("");
     try { setText(await suggestNextStep(note.id)) } catch (e) { setErr((e as Error)?.message || String(e)) } finally { setBusy(false) }
@@ -79,10 +78,10 @@ export function NextStep({ note, onDone, inReview }: { note: Note; onDone?: () =
       {err && <p className="warn-box">{err}</p>}
       <div className="row">
         <button className="btn primary">{inReview ? "Save and next" : "Save step"}</button>
-        <button type="button" className="btn" onClick={ask} disabled={!canAsk || busy}>{busy ? "Thinking…" : "Suggest one"}</button>
+        {ai && <button type="button" className="btn" onClick={ask} disabled={!canAsk || busy}>{busy ? "Thinking…" : "Suggest one"}</button>}
         {onDone && <button type="button" className="linkish" onClick={() => { dropped.current = true; onDone() }}>{inReview ? "Skip" : "Cancel"}</button>}
       </div>
-      {why && <p className="muted small">{why}</p>}
+      {ai && why && <p className="muted small">{why}</p>}
     </form>
   );
 }

@@ -8,7 +8,7 @@ import { highlight, search, terms } from "./search";
 import Player from "./Player";
 import { DECISION_LABEL, DecideButtons, NextStep } from "./Decide";
 import { AddOnButtons, AddOnList } from "./AddOns";
-import { requestSync, useSyncState } from "./syncManager";
+import { requestSync, useAi, useSyncState } from "./syncManager";
 import { deleteWithUndo } from "./Undo";
 import { useSheet } from "./useSheet";
 import { Echo, EchoMark, useEchoes } from "./Echo";
@@ -16,6 +16,7 @@ import { StepOut } from "./Reminders";
 import MoonSize, { importanceOf, setImportance } from "./MoonSize";
 import TopicPicker from "./TopicPicker";
 import DigDeeper from "./DigDeeper";
+import { savedExpansion } from "./expand";
 import { researchKey, runResearch, savedResearch } from "./research";
 import { FLOATING, PALETTE, topicColours } from "./topicColors";
 
@@ -350,6 +351,8 @@ function NoteSheet({ note, topics, onClose, back, group }: { note: Note; topics:
   const known = !!note.topicId && topics.some(t => t.id === note.topicId);
   const colour = known ? topicColours(topics).get(note.topicId!) : FLOATING;
   const blocked = digBlocked(sync, note);
+  // Needs the server's AI. A plan or report you already have can always be read.
+  const ai = useAi(), dug = useLiveQuery(async () => !!(await savedExpansion(db, note.id)) || !!(await savedResearch(researchKey(note.id))), [note.id]), canDig = ai || dug;
 
   const saveName = async () => { await editNote(db, note.id, { title: draft }); setRenaming(false); requestSync() };
   // Leaving while renaming keeps the new name; only Cancel throws it away.
@@ -402,15 +405,15 @@ function NoteSheet({ note, topics, onClose, back, group }: { note: Note; topics:
           <AddOnButtons parent={note} />
         </div>
 
-        <button className="dig-open" onClick={() => setDigging(true)}>
+        {canDig && <button className="dig-open" onClick={() => setDigging(true)}>
           <span>Dig deeper</span>
-        </button>
+        </button>}
 
         <div className="sheet-decide">
           <p className="sheet-label">{note.decision ? <>Second look: <b className={"tag " + note.decision}>{DECISION_LABEL[note.decision]}</b>{note.decision === "park" && note.parkUntil ? ` · back ${new Date(note.parkUntil).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}{note.doneAt ? " · first step done ✓" : ""}</> : isResting(note) ? "Resting until tomorrow. You can decide now." : "Not looked at again yet"}</p>
           <DecideButtons note={note} />
           {note.decision === "do" && <><NextStep note={note} /><StepOut note={note} /></>}
-          {note.decision && <button className="linkish" onClick={async () => { await editNote(db, note.id, { decision: undefined, decidedAt: undefined, parkUntil: undefined, doneAt: undefined }); requestSync() }}>Undo verdict</button>}
+          {note.decision && <button className="linkish" onClick={async () => { await editNote(db, note.id, { decision: undefined, decidedAt: undefined, parkUntil: undefined, doneAt: undefined }); requestSync() }}>Undo this</button>}
         </div>
 
         <button className="btn danger" onClick={remove}>Delete this idea</button>

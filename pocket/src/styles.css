@@ -462,3 +462,4 @@ body, .tabs, .lib-top, .sheet, .tree-topic > .tree-head { background: var(--grai
 .moon-size button[aria-pressed="true"] { color: var(--ink); text-decoration-color: currentColor; }
 .moon-size i { width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle at 32% 30%, #f1ecdd, #8d877a 48%, #2a2722 82%); opacity: .6; }
 .moon-size [aria-pressed="true"] i { opacity: 1; }
+.rec-intro { margin: 0 auto; max-width: 17em; text-align: center; color: var(--muted); font-size: calc(var(--u) * 1.118); line-height: 1.4; }

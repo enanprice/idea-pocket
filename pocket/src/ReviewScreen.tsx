@@ -56,7 +56,7 @@ export default function ReviewScreen() {
 
   const decided = (d: Decision, before: Note, also: Note[]) => {
     setLater(l => l.filter(id => id !== before.id));
-    if (d === "do") setPlanning(before.id);
+    if (d === "do") setPlanning(before.id); else scrollTo(0, 0); // the next card starts at its title, not halfway down
     offerUndo(`${VERB[d]}: ${displayTitle(before)}${also.length ? ` (+${also.length} more)` : ""}`, async () => {
       setPlanning(null);
       for (const b of [before, ...also])
@@ -93,7 +93,7 @@ export default function ReviewScreen() {
           {planNote ? (
             <>
               <p className="rv-verdict do" ref={el => el?.scrollIntoView({ block: "center" })}>Started. What's the first small step?</p>
-              <NextStep note={planNote} onDone={() => setPlanning(null)} inReview />
+              <NextStep note={planNote} onDone={() => { setPlanning(null); scrollTo(0, 0) }} inReview />
             </>
           ) : (
             <>

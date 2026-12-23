@@ -3,11 +3,11 @@
 // on opening, when signal comes back, when you return to the app, after each recording, every few minutes, and on "Sync now".
 import { useSyncExternalStore } from "react";
 import { db } from "./db";
-import { cloudConfigured, supabase, supabaseRemote } from "./cloud";
+import { aiIsOn, cloudConfigured, supabase, supabaseRemote } from "./cloud";
 import { singleFlight, syncOnce, type SyncResult } from "./sync";
 
-export type SyncState = { configured: boolean; signedIn: boolean; email?: string; running: boolean; lastSync?: number; lastError?: string; last?: SyncResult };
-let state: SyncState = { configured: cloudConfigured, signedIn: false, running: false };
+export type SyncState = { configured: boolean; signedIn: boolean; email?: string; running: boolean; ai: boolean; lastSync?: number; lastError?: string; last?: SyncResult };
+let state: SyncState = { configured: cloudConfigured, signedIn: false, running: false, ai: localStorage.getItem("pocket-ai") === "1" };
 const listeners = new Set<() => void>();
 const set = (p: Partial<SyncState>) => { state = { ...state, ...p }; listeners.forEach(l => l()) };
 export const useSyncState = () => useSyncExternalStore(cb => { listeners.add(cb); return () => listeners.delete(cb) }, () => state);
@@ -15,10 +15,20 @@ export const useSyncState = () => useSyncExternalStore(cb => { listeners.add(cb)
 const LAST = "pocket-last-sync";
 state.lastSync = Number(localStorage.getItem(LAST)) || undefined;
 
+// Buttons that need the server's AI only show while it's switched on (and you're signed in).
+export const useAi = () => { const s = useSyncState(); return s.configured && s.signedIn && s.ai };
+let aiAsked = 0;
+async function checkAi(force: boolean) {
+  if (!supabase || (!force && Date.now() - aiAsked < 3600e3)) return;
+  aiAsked = Date.now(); const ai = await aiIsOn(supabase);
+  if (ai !== undefined) { localStorage.setItem("pocket-ai", ai ? "1" : "0"); set({ ai }) }
+}
+
 const run = singleFlight(async (force: boolean) => {
   if (!supabase || !navigator.onLine) return;
   const user = (await supabase.auth.getSession()).data.session?.user;
   if (!user) return;
+  void checkAi(force);
   set({ running: true });
   try {
     const r = await syncOnce(db, supabaseRemote(supabase), user.id, { force });
