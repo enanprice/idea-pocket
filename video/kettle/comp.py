@@ -29,6 +29,6 @@ def words(y, t):
         f = ImageFont.truetype(os.path.dirname(os.path.abspath(__file__))+'/fonts/EBGaramond-SemiBold.ttf', FS); im = Image.new('L', (W, H)); d = ImageDraw.Draw(im); cx = 525
         for i, s in enumerate(ls): d.text((cx, TOP+i*LH), s, font=f, fill=255, anchor='mt' if False else 'ma')
         bb = im.getbbox(); assert bb[0] >= 90 and bb[2] <= W-120 and bb[1] >= 260 and bb[3] <= H-420, bb
-        m = np.asarray(im, 'f4')/255; sh = np.clip(G(m, 26)*1.15+G(np.roll(m, 3, 0), 5)*.55, 0, .80)*.72; y = y*(1-k*sh[..., None]); y = y*(1-k*m[..., None])+np.array([1., .955, .875])*k*m[..., None]*.985
+        m = np.asarray(im, 'f4')/255; sh = np.clip(G(m, 24)*1.35+G(np.roll(m, 3, 0), 5)*.55, 0, .85)*.84; y = y*(1-k*sh[..., None]); y = y*(1-k*m[..., None])+np.array([1., .955, .875])*k*m[..., None]*.985
     return y
 def out8(y, seed=0): return (np.clip(y+(np.random.default_rng(seed+9).random(y.shape)-.5)/255, 0, 1)*255+.5).astype('u1')
