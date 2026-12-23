@@ -6,7 +6,7 @@ import { deleteAccount, downloadAudio, sendCode, signOut, verifyCode } from "./c
 import { requestSync, useSyncState } from "./syncManager";
 import { runOldImport } from "./importOld";
 import { ECHO_EVENT } from "./Echo";
-import { InstallCard, RemindersCard } from "./Reminders";
+import { InstallCard, RemindersCard, SendStepsCard } from "./Reminders";
 import { AI_OFF, isNetworkError } from "./sync";
 import { phoneWordsOn, setPhoneWords, speechAvailable } from "./speech";
 import type { Sensitivity } from "./recurrence";
@@ -44,11 +44,11 @@ export default function SettingsScreen() {
           <p className="status-line">
             {waiting === 0 ? <><span className="dot ok" /> Everything is backed up</> : <><span className="dot wait" /> {waiting} change{waiting === 1 ? "" : "s"} waiting to back up</>}
           </p>
-          {sync.last?.schemaOld && <p className="warn-box">Your Supabase tables are from before Review existed. In Supabase › SQL Editor, paste <code>supabase/schema.sql</code> and press Run once. Until then, verdicts, first steps and replies stay on this phone (notes still back up).</p>}
+          {sync.last?.schemaOld && <p className="warn-box">Your ideas are backing up, but your decisions and first steps are only on this phone for now.</p>}
           {unwritten.length > 0 && tProblem !== AI_OFF && <p className="status-line"><span className="dot wait" /> {unwritten.length} waiting to be written out</p>}
-          {tProblem === AI_OFF ? <p className="muted small">AI writing-out is off (no OpenAI key on your server yet). Recordings are written down free by your iPhone while you speak; any it missed stay as audio.</p>
-          : tProblem && <p className="warn-box">Writing out: {tProblem.replace(/\.?$/, ".")} Twiceover will try again{/limit/i.test(tProblem) ? " when the daily count resets (midnight UTC)" : ""}.</p>}
-          {sync.last?.eError && /limit/i.test(sync.last.eError) && <p className="muted small">Spotting repeats has hit today's limit; it carries on after midnight UTC.</p>}
+          {tProblem === AI_OFF ? <p className="muted small">Your iPhone writes down what you say as you record. Anything it misses stays as a recording.</p>
+          : tProblem && <p className="warn-box">Writing out: {tProblem.replace(/\.?$/, ".")} Twiceover will try again{/limit/i.test(tProblem) ? " tomorrow" : ""}.</p>}
+          {sync.last?.eError && /limit/i.test(sync.last.eError) && <p className="muted small">Spotting repeats has hit today's limit; it carries on tomorrow.</p>}
           {failing?.syncError && <p className="warn-box">Last upload problem: {failing.syncError}. Twiceover will keep trying.</p>}
           {sync.lastError && !failing && <p className="warn-box">Last sync problem: {sync.lastError}</p>}
           <div className="row">
@@ -61,34 +61,31 @@ export default function SettingsScreen() {
         </>)}
       </div>
 
-      <WordsCard />
-
       <RemindersCard />
 
-      <StorageCard />
-
       <div className="card">
-        <h2>Privacy</h2>
-        <p className="muted">Only your account can read your ideas. AI keys never go in the app, and the server doesn't log what you said.</p>
-        <a className="demo-link" href={import.meta.env.BASE_URL + "privacy.html"}>Privacy in full</a>
-      </div>
-
-      <div className="card">
-        <h2>Space photos</h2>
-        <p className="muted small">The sky, galaxy and clouds in the Web are real photographs, cropped and recoloured: <a href="https://www.eso.org/public/images/eso0932a/">Milky Way, ESO/S. Brunier</a>; <a href="https://www.eso.org/public/images/eso9845d/">NGC 1232, ESO</a>; <a href="https://www.eso.org/public/images/eso1103a/">Orion Nebula, ESO/Igor Chekalin</a>; <a href="https://www.eso.org/public/images/eso0936a/">Lagoon Nebula, ESO</a>; <a href="https://www.eso.org/public/images/eso1250a/">Carina Nebula, ESO. Acknowledgement: VPHAS+ Consortium/Cambridge Astronomical Survey Unit</a>; <a href="https://www.eso.org/public/images/eso0907a/">Helix Nebula, ESO</a>. Sun and planet surfaces: <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a>. All used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+        <h2>Keep a copy</h2>
+        <p className="muted">All your ideas and recordings in one file, yours to keep.</p>
+        <SaveEverything />
       </div>
 
       <details className="rv-section settings-more">
         <summary><h3>More settings</h3></summary>
+        <WordsCard />
+        <StorageCard />
         <ColoursCard />
         <EchoCard />
+        <SendStepsCard />
         <OldAppCard />
+        <div className="card">
+          <h2>Photo credits</h2>
+          <p className="muted small">The sky, galaxy and clouds in the Web are real photographs, cropped and recoloured: <a href="https://www.eso.org/public/images/eso0932a/">Milky Way, ESO/S. Brunier</a>; <a href="https://www.eso.org/public/images/eso9845d/">NGC 1232, ESO</a>; <a href="https://www.eso.org/public/images/eso1103a/">Orion Nebula, ESO/Igor Chekalin</a>; <a href="https://www.eso.org/public/images/eso0936a/">Lagoon Nebula, ESO</a>; <a href="https://www.eso.org/public/images/eso1250a/">Carina Nebula, ESO. Acknowledgement: VPHAS+ Consortium/Cambridge Astronomical Survey Unit</a>; <a href="https://www.eso.org/public/images/eso0907a/">Helix Nebula, ESO</a>. Sun and planet surfaces: <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a>. All used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+        </div>
       </details>
 
       <div className="card">
-        <h2>More</h2>
-        <a className="demo-link" href={import.meta.env.BASE_URL + "web-demo.html"}>Cosmic Web demo</a>
-        <a className="demo-link" href={import.meta.env.BASE_URL + "old/"}>The old Idea Pocket</a>
+        <p className="muted">Only your account can read your ideas, and what you say is never logged.</p>
+        <a className="demo-link" href={import.meta.env.BASE_URL + "privacy.html"}>Privacy</a>
         <a className="demo-link" href="mailto:twiceover.app@gmail.com?subject=Twiceover%20problem">Report a problem</a>
       </div>
     </section>
@@ -99,7 +96,7 @@ export default function SettingsScreen() {
 function DeleteAccount() {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const go = async () => {
-    if (!confirm("Delete your account? Every idea, recording and topic goes, from the server and from this phone. Save a copy first if you want one (On this phone). This can't be undone.")) return;
+    if (!confirm("Delete your account? Every idea, recording and topic goes, from the server and from this phone. Save a copy first if you want one. This can't be undone.")) return;
     if (!confirm("Last check: delete everything for good?")) return;
     setBusy(true); setErr("");
     try { await deleteAccount(); await db.delete(); localStorage.clear(); location.reload() }
@@ -164,7 +161,6 @@ function StorageCard() {
       {info.persisted === false && <button className="btn" onClick={ask}>Ask the phone to keep it</button>}
       <button className="btn" onClick={save}>Save a copy, words only</button>
       {saved && <p className="status-line">{saved}</p>}
-      <SaveEverything />
     </div>
   );
 }
@@ -211,15 +207,17 @@ function OldAppCard() {
     } catch (e) { setMsg("Couldn't read the old app: " + ((e as Error)?.message || e)) }
     finally { setBusy(false) }
   };
+  if (!last?.found) return null; // only for people who used the old app
   return (
     <div className="card">
       <h2>Old Idea Pocket</h2>
       <p className="muted">
-        {!last ? "Twiceover checks for notes from the old app the first time it opens." : !last.found ? "No old notes were found on this phone." : `Brought in ${last.added} note${last.added === 1 ? "" : "s"} with their recordings and words. The old app keeps its own copy.`}
+        {`Brought in ${last.added} note${last.added === 1 ? "" : "s"} with their recordings and words. The old app keeps its own copy.`}
         {" "}Safari and the Home Screen app keep separate storage, so check in each.
       </p>
       {msg && <p className="status-line">{msg}</p>}
       <button className="btn" onClick={run} disabled={busy}>{busy ? "Checking…" : "Check for old notes"}</button>
+      <a className="demo-link" href={import.meta.env.BASE_URL + "old/"}>Open the old app</a>
     </div>
   );
 }

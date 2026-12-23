@@ -234,11 +234,11 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
             <li key={i.id}><button onMouseDown={e => e.preventDefault()} onClick={() => jump(i)} style={{ ["--c" as string]: colorOf(i) }}><span className="cw-dot" /><span><b>{i.title}</b><small>{pathOf(i)}{i.createdAt ? ` · ${day(i.createdAt)}` : ""}</small></span></button></li>
           )) : <li className="cw-noresult">No idea matches “{q.trim()}”{data.hidden ? `. This shows your newest ${data.ideas.length}; the Library searches all of them` : ""}</li>}
         </ul>}
-        <div className="cw-views" role="tablist" aria-label="What to show">
+        {(mains.length > 1 || view.mode !== "all") && <div className="cw-views" role="tablist" aria-label="What to show">
           <button role="tab" aria-selected={view.mode === "all"} onClick={() => pickView({ mode: "all" })}>All</button>
           <button role="tab" aria-selected={view.mode === "topic"} disabled={!mains.length} onClick={() => { const id = view.mode === "topic" ? view.id : topicView(); if (id) pickView({ mode: "topic", id }) }}>One topic</button>
-          <button role="tab" aria-selected={view.mode === "cross"} onClick={() => pickView({ mode: "cross" })}>Across</button>
-        </div>
+          {(crossCount > 0 || view.mode === "cross") && <button role="tab" aria-selected={view.mode === "cross"} onClick={() => pickView({ mode: "cross" })}>Links</button>}
+        </div>}
         {view.mode === "topic" && <select className="cw-pick" aria-label="Topic to show" value={view.id} onChange={e => pickView({ mode: "topic", id: e.target.value })}>
           {mains.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>}

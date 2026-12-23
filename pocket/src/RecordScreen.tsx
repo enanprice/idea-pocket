@@ -36,7 +36,7 @@ export default function RecordScreen({ rescued, onSeen }: { rescued: number; onS
   const setText = (t: string) => { setTextOnly(t); try { t ? localStorage.setItem(DRAFT, t) : localStorage.removeItem(DRAFT) } catch { /* full: it's still on screen */ } };
 
   const topics = useLiveQuery(() => db.topics.toArray(), [], []);
-  const count = useLiveQuery(() => db.notes.filter(n => !n.replyTo).count(), [], 0); // ideas, not voice replies
+  const count = useLiveQuery(() => db.notes.filter(n => !n.replyTo).count(), []); // ideas, not voice replies
   const waiting = useLiveQuery(() => countWaiting(db), [], 0);
   const sync = useSyncState();
   const topicName = (id: string | null) => (id && topics.some(t => t.id === id) ? topicPath(topics, id) : "No topic");
@@ -147,9 +147,10 @@ export default function RecordScreen({ rescued, onSeen }: { rescued: number; onS
         {unsaved && <div className="row"><button className="btn primary" onClick={() => keep(unsaved.f, unsaved.words).catch(() => setError("Still no room. Free some space, or send the recording somewhere safe."))}>Try again</button><button className="btn" onClick={() => sendAway(unsaved.f)}>Send it somewhere</button></div>}
         {rescued > 0 && <p className="rec-rescued">Rescued {rescued} recording{rescued > 1 ? "s" : ""} that got cut off last time. {rescued > 1 ? "They're" : "It's"} saved.</p>}
         {saved && !recording && !picking && <SavedCard note={saved} topic={topicName(saved.topicId)} onMove={() => setPicking({ note: saved, heard: "" })} onPut={async id => { await editNote(db, saved.id, { topicId: id }); setSaved({ ...saved, topicId: id }); requestSync() }} onDelete={async () => { await deleteWithUndo(saved.id); setSaved(null) }} />}
+        {count === 0 && phase === "idle" && !error && <p className="rec-intro">Say an idea before you lose it. Tomorrow it comes back, so you can decide with a clear head.</p>}
         <p className="rec-count">
-          {count === 0 ? "No ideas yet" : `${count} idea${count > 1 ? "s" : ""}`}
-          {count > 0 && sync.configured && sync.signedIn && (waiting ? ` · ${waiting} waiting to upload` : " · all backed up")}
+          {!count ? "" : `${count} idea${count > 1 ? "s" : ""}`}
+          {!!count && sync.configured && sync.signedIn && (waiting ? ` · ${waiting} waiting to upload` : " · all backed up")}
         </p>
       </div>
       {picking && <TopicPicker note={picking.note} heard={picking.heard} onDone={id => { localStorage.setItem(LANDING, picking.note.id); setSaved(s => (s ? { ...s, topicId: id } : s)); setPicking(null) }} onUndo={async () => { await deleteWithUndo(picking.note.id); setSaved(null); setPicking(null) }} />}
@@ -170,7 +171,7 @@ function SavedCard({ note, topic, onDelete, onMove, onPut }: { note: Note; topic
   }, [late, note.id]);
   const sync = useSyncState();
   const group = useEchoes().get(note.id); // appears a moment after it's written out, if you've said it before
-  const where = !live || live.status === "local" ? (sync.configured && sync.signedIn ? (sync.running ? "uploading…" : "waiting to upload") : "only on this phone")
+  const where = !live || live.status === "local" ? (sync.configured && sync.signedIn ? (sync.running ? "uploading…" : "waiting to upload") : live?.title ? "only on this phone" : "")
     : live.status === "uploaded" ? (live.tError === AI_OFF ? "backed up ✓ · audio only" : live.tError ? "backed up ✓ · will write it out later" : "backed up ✓ · writing it out…")
     : "backed up ✓";
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -190,7 +191,7 @@ function SavedCard({ note, topic, onDelete, onMove, onPut }: { note: Note; topic
     <div className="saved" role="status">
       {/* Once the server has written it out, the title takes the place of "Saved on this phone". */}
       <p className="saved-head"><span className="tick" aria-hidden="true">✓</span> {live?.title || "Saved on this phone"}</p>
-      <p className="saved-meta">{note.noAudio ? "written" : clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where} · back tomorrow</p>
+      <p className="saved-meta">{note.noAudio ? "written" : clock(note.durationMs)} · <button className="saved-topic" onClick={onMove}>{topic}</button> · {where && <>{where} · </>}back tomorrow</p>
       {fits && !note.topicId && <div className="saved-row"><button onClick={() => onPut(fits.id)}>Put it in {fits.name}</button></div>}
       <div className="saved-row">
         {!note.noAudio && <button className="play" onClick={toggle}>{playing ? "Pause" : "Play it back"}</button>}
