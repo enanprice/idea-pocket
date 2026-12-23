@@ -1,7 +1,7 @@
 """film.py scale outdir [first last]  -> words/%04d.png and plain/%04d.png. Skips finished frames."""
 import sys, os, numpy as np, comp as C, look as L, clock as T, scene_const as SC
 from functools import lru_cache
-from scipy.ndimage import zoom, gaussian_filter as G
+from scipy.ndimage import zoom, median_filter, gaussian_filter as G
 from PIL import Image
 from passes_box import BOX
 sc, out = sys.argv[1], sys.argv[2]; a, b = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (0, T.N)
@@ -24,6 +24,8 @@ def light(f):
         if not on:
             p = [crop(f'dir{z:03d}_off', 'switch') for z in (i, i+1)]; r = [bounce(T.BOUNCE[z], 1) for z in (j, j+1)]
             s = patch(s, p[0]*(1-k)+p[1]*k+r[0]*(1-q)+r[1]*q, 'switch')
+        if t > 6:                                               # grazing sun breaks into dots on the rim of the base; melt them
+            z = np.s_[1298:1354, 236:300]; c = s[z]; e = np.minimum(1, 4*np.outer(np.hanning(56), np.hanning(64)))[..., None]*T.sm(6., 6.2, t); s = s.copy(); s[z] = (c*(1-e)+G(median_filter(c, (9, 9, 1)), (2.5, 2.5, 0))*e).astype('f4')
         x = x+s*w[1].astype('f4')
     if max(w[2]) > 1e-4:
         l = full('lamp'); l = l if on else patch(l, crop('lamp_off', 'switch'), 'switch')
