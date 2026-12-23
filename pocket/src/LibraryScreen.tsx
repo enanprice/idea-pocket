@@ -13,6 +13,7 @@ import { deleteWithUndo } from "./Undo";
 import { useSheet } from "./useSheet";
 import { Echo, EchoMark, useEchoes } from "./Echo";
 import { StepOut } from "./Reminders";
+import MoonSize, { importanceOf, setImportance } from "./MoonSize";
 import TopicPicker from "./TopicPicker";
 import DigDeeper from "./DigDeeper";
 import { researchKey, runResearch, savedResearch } from "./research";
@@ -372,6 +373,7 @@ function NoteSheet({ note, topics, onClose, back, group }: { note: Note; topics:
           <h2 className="sheet-title">{displayTitle(note)} <button className="linkish small" onClick={() => { setDraft(note.title || ""); setRenaming(true) }}>Rename</button></h2>
         )}
         <p className="muted">{when}{!note.noAudio && ` · ${clock(note.durationMs)}`} · {status}</p>
+        <MoonSize value={importanceOf(group || [note])} onChange={v => setImportance(group || [note], v)} />
         {note.recovered && <p className="muted small">Rescued after the app was cut off mid-recording.</p>}
 
         {!note.noAudio && <Player note={note} />}

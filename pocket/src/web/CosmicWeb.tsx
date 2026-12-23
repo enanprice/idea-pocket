@@ -2,6 +2,8 @@
 // only links across topics), the zoom buttons and key, and the card for whatever you tap.
 // Cards show facts from your own notes (when you said it, how often, what you added, what it's linked to and why).
 // "Dig deeper" opens real research on the web, not a chat.
+import type { Importance } from "../db";
+import MoonSize from "../MoonSize";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CosmicScene } from "./scene";
 import { FLOAT, rootOf, type Constellation, type Idea, type Link, type Selection, type View, type WebData } from "./types";
@@ -12,6 +14,7 @@ import "./web.css";
 
 export type DigTarget = { ideaId?: string; title: string; sub?: string; runKey: string; load: () => Promise<{ at: number; report: Report } | undefined>; run: () => Promise<Report>; blocked?: string };
 type Props = {
+  sizes?: Map<string, Importance>; onSize?: (ideaId: string, v: Importance) => void; // how important each idea is (the app only)
   landing?: string | null; onLanded?: () => void; // a new idea to fly into its place
   data: WebData;
   dig?: (ideaIds: string[]) => DigTarget;  // research one idea, or two linked ones together
@@ -26,7 +29,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 const day = (t?: number) => (t ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }) : "");
 const len = (ms?: number) => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, "0")}` : "written");
 
-export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, active = true, landing, onLanded }: Props) {
+export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, active = true, landing, onLanded, sizes, onSize }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLElement>(null);
   const scene = useRef<CosmicScene | null>(null);
@@ -73,6 +76,7 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
     const t = setTimeout(onLanded, 15000); return () => clearTimeout(t); // never wait on it for ever
   }, [landing, data, tries, active]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!landed || landing) return; const t = setTimeout(() => setLanded(null), 7000); return () => clearTimeout(t) }, [landed, landing]);
+  useEffect(() => { if (sizes) scene.current?.sizes(sizes) }, [sizes, data, tries]);
   useEffect(() => { if (scene.current) scene.current.paused = !active }, [active, data]); // hidden tab: stop drawing
   useEffect(() => {
     const el = top.current; if (!el) return;
@@ -140,7 +144,7 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
     const out = data.links.filter(l => fam.has(idea.get(l.a)!.topicId) !== fam.has(idea.get(l.b)!.topicId));
     const reach = [...new Set(out.map(l => { const o = fam.has(idea.get(l.a)!.topicId) ? idea.get(l.b)! : idea.get(l.a)!; return topicName(root(o)) }))];
     const counts = { do: 0, park: 0, none: 0 }; for (const i of mine) counts[i.verdict === "do" ? "do" : i.verdict === "park" ? "park" : "none"]++;
-    const times = mine.reduce((n, i) => n + (i.said || 1), 0); // the Library counts each time you said it; this shows one planet per idea
+    const times = mine.reduce((n, i) => n + (i.said || 1), 0); // the Library counts each time you said it; this shows one moon per idea
     const repeats = mine.filter(i => (i.said || 1) > 1).length, deg = (i: Idea) => linksOf(i.id).length;
     const hub = mine.slice().sort((a, b) => deg(b) - deg(a))[0];
     sheet = (<>
@@ -170,6 +174,7 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
         {(i.said || 1) > 1 && <> · <span className="amber">said {i.said} times</span></>}
         {i.verdict && <> · <span className={i.verdict}>{VERDICT[i.verdict]}</span></>}
       </p>
+      {onSize && <MoonSize value={sizes?.get(i.id) ?? 0} onChange={v => onSize(i.id, v)} />}
       {i.idea && <blockquote className="cw-said">{i.idea}</blockquote>}
       {i.why && <p className="cw-muted">{i.why}</p>}
       {i.step && <p className="cw-step"><span>First step:</span> {i.step}</p>}
@@ -250,10 +255,10 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
       </div>}
 
       {legend && <div className="cw-legend" onClick={() => setLegend(false)}>
-        <p><span className="big" /> Sun: a topic</p>
-        <p><span className="mid" /> Small sun: a subtopic</p>
-        <p><span className="small" /> Planet: an idea (bigger: more links)</p>
-        <p><span className="moons"><i /><i /></span> Moons: things added later</p>
+        <p><span className="big" /> Big planet: a topic</p>
+        <p><span className="mid" /> Smaller planet: a subtopic</p>
+        <p><span className="small" /> Moon: an idea (you choose its size)</p>
+        <p><span className="moons"><i /><i /></span> Specks: things added later</p>
         <p><span className="halo" /> Rings: said again, one each time</p>
         <p><span className="float" /> Near the middle: no topic</p>
         <p><span className="ln col" /> Alike, same topic</p>
@@ -275,7 +280,7 @@ export default function CosmicWeb({ data, dig, onOpen, notifyAfterMs = 8000, act
 
       {empty && <div className="cw-empty">
         <h2>Your web is empty</h2>
-        <p>Each idea you record appears here as a planet.</p>
+        <p>Each idea you record appears here as a moon of its topic.</p>
       </div>}
 
       {sheet && <Layer onClose={() => { setSel(null); scene.current?.select(null) }} />}

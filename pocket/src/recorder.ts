@@ -36,15 +36,16 @@ export function micErrorMessage(e: unknown): string {
 
 // The light rises fast and fades slowly, like a lamp's filament, so it follows your voice without flickering.
 // Quiet speech still shows (the curve lifts it) and a silent room stays dark.
+const STEADY = 0.35; // the glow when the phone can't tell us how loud it is
 export function follow(level: number, rms: number, ms: number): number {
-  const want = Math.min(1, Math.max(0, rms - 0.006) * 5) ** 0.6;
+  const want = Math.min(1, Math.max(0, rms - 0.006) * 8) ** 0.6;
   return level + (want - level) * (1 - Math.exp(-ms / (want > level ? 45 : 260)));
 }
 
 export class VoiceRecorder {
   private rec?: MediaRecorder;
   private stream?: MediaStream;
-  private ctx?: AudioContext;
+  private ctx?: AudioContext; private ears: AudioNode[] = []; // held on to: Safari can throw away a listener nothing refers to
   private chunks: Blob[] = [];
   private tick?: ReturnType<typeof setInterval>;
   private raf = 0;
@@ -59,6 +60,7 @@ export class VoiceRecorder {
   constructor(private d: PocketDB, private topicId: string | null, private ev: Events = {}, private replyTo?: string) {}
 
   async start() {
+    this.wakeMeter(); // before anything waits: an iPhone only starts sound inside the tap itself
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     const want = pickMime();
     const rec = new MediaRecorder(this.stream, want ? { mimeType: want, audioBitsPerSecond: 64000 } : undefined);
@@ -84,24 +86,33 @@ export class VoiceRecorder {
     try { this.wake = await (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request("screen") } catch { /* not allowed: fine */ }
   }
 
-  // How loud you are, 0 to 1, many times a second. Only drives the light in the button.
-  private meter() {
-    if (!this.ev.onLevel || !this.stream) return;
+  private wakeMeter() {
+    if (!this.ev.onLevel) return;
     try {
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new Ctx(); this.ctx.resume?.().catch(() => {}); // iPhones can start it paused
-      const an = this.ctx.createAnalyser(); an.fftSize = 512;
-      this.ctx.createMediaStreamSource(this.stream).connect(an);
-      const buf = new Float32Array(an.fftSize); let level = 0, last = performance.now();
+      this.ctx = new Ctx(); this.ctx.resume().catch(() => {});
+    } catch { /* no light: recording still works */ }
+  }
+
+  // How loud you are, 0 to 1, many times a second. Only drives the light in the button.
+  private meter() {
+    const ctx = this.ctx; if (!this.stream || !this.ev.onLevel) return; if (!ctx) { this.ev.onLevel(STEADY); return }
+    try {
+      const an = ctx.createAnalyser(), mic = ctx.createMediaStreamSource(this.stream), mute = ctx.createGain(); an.fftSize = 512; mute.gain.value = 0;
+      mic.connect(an); an.connect(mute); mute.connect(ctx.destination); this.ears = [mic, an, mute]; // silent, but Safari only runs what leads to the speaker
+      const buf = new Float32Array(an.fftSize); let level = 0, last = performance.now(), asked = last, heard = last;
       const loop = () => {
         an.getFloatTimeDomainData(buf);
         let sum = 0; for (const v of buf) sum += v * v;
         const now = performance.now(); level = follow(level, Math.sqrt(sum / buf.length), now - last); last = now;
-        this.ev.onLevel?.(level);
+        if (sum > 0 && ctx.state === "running") heard = now;
+        if (ctx.state !== "running" && now - asked > 500) { asked = now; ctx.resume().catch(() => {}) } // a call, Siri or dictation can pause it
+        // Some phones never tell us how loud it is. A steady glow then still says "recording".
+        this.ev.onLevel?.(now - heard < 1200 ? level : STEADY);
         this.raf = requestAnimationFrame(loop);
       };
       loop();
-    } catch { /* no level ring: recording still works */ }
+    } catch { this.ev.onLevel(STEADY) }
   }
 
   // Stop and hand back the finished recording. Saving it is the caller's job (see saveRecording).
@@ -133,6 +144,6 @@ export class VoiceRecorder {
     this.stream?.getTracks().forEach(t => t.stop());
     this.ctx?.close().catch(() => {});
     this.wake?.release().catch(() => {});
-    this.stream = undefined; this.ctx = undefined; this.wake = undefined;
+    this.stream = undefined; this.ctx = undefined; this.ears = []; this.wake = undefined;
   }
 }

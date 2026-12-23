@@ -453,4 +453,12 @@ body, .tabs, .lib-top, .sheet, .tree-topic > .tree-head { background: var(--grai
 .rec-btn::before { content: ""; position: absolute; inset: -42%; z-index: -1; border-radius: 50%; opacity: calc(var(--lvl) * .9); transform: scale(calc(.82 + var(--lvl) * .18)); pointer-events: none;
   background: radial-gradient(closest-side, #ff9a5c 50%, #e8694494 60%, #d0482a3d 76%, #d0482a00 100%); }
 .rec-btn.on svg { color: #fff3e6; }
-@media (prefers-reduced-motion: reduce) { .rec-light { opacity: 0; } .rec-btn.on .rec-light { opacity: .3; } .rec-btn::before { display: none; } }
+@media (prefers-reduced-motion: reduce) { .rec-btn::before { transform: none; } } /* it still brightens with your voice, but nothing grows */
+
+/* How important an idea is: three moons to choose from */
+.moon-size { display: flex; align-items: center; flex-wrap: wrap; gap: 0 11px; margin: 4px 0; }
+.moon-q { color: var(--muted); font-style: italic; }
+.moon-size button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline 1px transparent; text-underline-offset: 6px; }
+.moon-size button[aria-pressed="true"] { color: var(--ink); text-decoration-color: currentColor; }
+.moon-size i { width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle at 32% 30%, #f1ecdd, #8d877a 48%, #2a2722 82%); opacity: .6; }
+.moon-size [aria-pressed="true"] i { opacity: 1; }

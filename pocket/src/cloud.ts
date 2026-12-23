@@ -19,6 +19,7 @@ const STEP5_COLS = "decision,decided_at,park_until,next_step,done_at,reply_to";
 // "Column not found": the server's tables are from before step 5. Twiceover carries on with the basics.
 const missingColumn = (e: unknown) => { const x = e as { code?: string; message?: string }; return x?.code === "PGRST204" || x?.code === "42703" || /column .* (does not exist|could not find)|could not find the .* column/i.test(x?.message || "") };
 let step5Cols: boolean | undefined; // learnt on first use
+let sizeCol: boolean | undefined;    // how important an idea is (the moons)
 let topicCols: boolean | undefined;  // subtopics and colours (schema.sql run again after the redesign)
 
 export function supabaseRemote(sb: SupabaseClient): Remote {
@@ -31,7 +32,9 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
     },
     async upsertNotes(rows) {
       if (step5Cols !== false) {
-        const r = await sb.from("notes").upsert(rows);
+        const plain = () => rows.map(({ importance: _, ...r }) => r);
+        let r = await sb.from("notes").upsert(sizeCol === false ? plain() : rows);
+        if (r.error && missingColumn(r.error) && sizeCol !== false) { sizeCol = false; r = await sb.from("notes").upsert(plain()) }
         if (!r.error) { step5Cols = true; return }
         if (!missingColumn(r.error)) throw r.error;
         step5Cols = false;
@@ -69,7 +72,8 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
         }
       };
       if (step5Cols !== false) {
-        const r = await page(NOTE_COLS + "," + STEP5_COLS);
+        let r = await page(NOTE_COLS + "," + STEP5_COLS + (sizeCol === false ? "" : ",importance"));
+        if (r.error && missingColumn(r.error) && sizeCol !== false) { sizeCol = false; r = await page(NOTE_COLS + "," + STEP5_COLS) }
         if (!r.error) { step5Cols = true; return r.out }
         if (!missingColumn(r.error)) throw r.error;
         step5Cols = false;

@@ -5,6 +5,7 @@ import { db, displayTitle, LANDING, topicPath } from "../db";
 import { useEchoes } from "../Echo";
 import { digBlocked } from "../LibraryScreen";
 import { researchKey, runResearch, savedResearch } from "../research";
+import { importanceOf, setImportance } from "../MoonSize";
 import { useSyncState } from "../syncManager";
 import CosmicWeb, { type DigTarget } from "./CosmicWeb";
 import { buildWeb } from "./fromNotes";
@@ -27,6 +28,8 @@ export default function RealWeb({ active = true }: { active?: boolean }) {
   const landed = useCallback(() => { localStorage.removeItem(LANDING); setLanding(null) }, []);
   if (!kept.current || (active && !(landing && kept.current.ideas.some(i => i.id === landing)))) kept.current = fresh;
   const data = kept.current;
+  // Kept apart from the rest, so choosing a size grows the moon instead of redrawing the web.
+  const sizes = useMemo(() => new Map((src?.notes || []).filter(n => !n.replyTo).map(n => [n.id, importanceOf(echoes.get(n.id) || [n])])), [src, echoes]);
   if (!data || !src) return <p className="web-loading">Opening your web…</p>;
 
   const dig = (ids: string[]): DigTarget => {
@@ -38,5 +41,6 @@ export default function RealWeb({ active = true }: { active?: boolean }) {
     };
   };
   const open = (id: string) => { sessionStorage.setItem(OPEN_NOTE, id); dispatchEvent(new CustomEvent("pocket-tab", { detail: "library" })) };
-  return <CosmicWeb data={data} dig={dig} onOpen={open} active={active} landing={landing} onLanded={landed} />;
+  return <CosmicWeb data={data} dig={dig} onOpen={open} active={active} landing={landing} onLanded={landed}
+    sizes={sizes} onSize={(id, v) => { const n = src.notes.find(x => x.id === id); if (n) setImportance(echoes.get(id) || [n], v) }} />;
 }
