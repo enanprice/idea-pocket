@@ -1,0 +1,64 @@
+<!doctype html><meta charset="utf-8"><title>phone screen</title>
+<style>
+@font-face{font-family:Fig;font-weight:500;src:url(../fonts/figtree-latin-500-normal.woff2)}
+@font-face{font-family:Fig;font-weight:600;src:url(../fonts/figtree-latin-600-normal.woff2)}
+@font-face{font-family:Fig;font-weight:700;src:url(../fonts/figtree-latin-700-normal.woff2)}
+*{box-sizing:border-box;margin:0}
+body{width:390px;height:864px;overflow:hidden;background:#0f0d14;font:500 20px/1.24 Fig,"Noto Color Emoji";color:#e9e1ea;position:relative}
+#head{position:absolute;inset:0 0 auto;height:122px;padding:18px 20px 0 24px;background:#1f1b27;border-radius:0 0 26px 26px}
+#head h1{font:700 35px/1.09 Fig;letter-spacing:-.4px;color:#fff6e6}
+#chat{position:absolute;top:130px;left:16px;right:16px}
+.y{font:600 15px/1 Fig;color:#857b92;text-align:center;padding:7px 0 5px}
+.y.new{font:700 30px/1 Fig;color:#ffdf9e;padding:13px 0 11px}
+.m{width:fit-content;max-width:100%;padding:6px 13px 7px;border-radius:6px 17px 17px 17px;background:#2b2633;color:#cfc5d6}
+.m.new{background:#ffd68c;color:#120b04;font-weight:600;padding:13px 19px 15px;border-radius:9px 28px 28px 28px;line-height:1.16;letter-spacing:-.3px;text-wrap:balance}
+.m.me{margin-left:auto;border-radius:28px 9px 28px 28px;background:#93d9c3;color:#061511}
+.m.me.old{background:#6d9a8e}
+.dots{display:flex;gap:9px;background:#ffd68c;width:fit-content;padding:19px 22px;border-radius:9px 28px 28px 28px;margin-top:10px}
+.dots i{width:14px;height:14px;border-radius:50%;background:#6b5230}
+#bar{position:absolute;left:0;right:0;height:78px;padding:10px 14px;display:flex;gap:10px;align-items:center}
+#box{flex:1;min-height:56px;border-radius:20px;background:#221e2a;border:2px solid #3d3748;padding:0 16px;font:600 25px/52px Fig;color:#fff6e6;white-space:pre;overflow:hidden}
+#bar.typing{height:112px}#bar.typing #box{height:92px;border-radius:26px;font:600 33px/38px Fig;padding:5px 16px;white-space:pre-wrap;letter-spacing:-.3px;display:block}#bar.typing #box b{height:34px;margin-bottom:-2px}
+#box.empty{color:#7d738c;font-weight:500}
+#box b{display:inline-block;width:3px;height:30px;background:#ffdf9e;vertical-align:-6px;margin-left:1px}
+#go{width:56px;height:56px;border-radius:20px;background:#2b2633;display:grid;place-items:center}
+#go.on{background:#a5dccb}
+#keys{position:absolute;left:0;right:0;bottom:0;height:262px;padding:8px 6px;background:#15121d}
+.r{display:flex;justify-content:center;gap:5px;margin-bottom:7px}
+.k{width:33px;height:54px;border-radius:9px;background:#373146;color:#d8cfe0;font:500 21px/52px Fig;text-align:center}
+.k.hit{background:#ffe2ad;color:#24180b}
+#off{position:absolute;inset:0;background:#000}
+</style>
+<div id="chat"></div><div id="head"><h1>That idea<br>you never started</h1></div>
+<div id="bar"><div id="box"></div><div id="go"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#1d1a27" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13h17M14 5.5 21.500 13 14 20.500"/></svg></div></div>
+<div id="keys"></div><div id="off"></div>
+<script>
+// [start, year, text, size while newest]. The story, word for word.
+const S=[[0,'2022','omg hi!! so excited to start 🎉',40],[3.4,'2023','no rush x',50],[5.6,'2024','you thought about me in the shower again. i felt it',41],[9.2,'2025','saw someone else did me. they did it WRONG',41],[12.6,'2026','still here btw',48]];
+const REPLY='hey. you free tomorrow?',LAST="i've been free for five years",NIGHT=14.8,ON=14.95,SEND=19,DOTS=20.2,END=21.4;
+// key presses: [time, text in the box, key]
+const K=[[15.2,'h','h'],[15.33,'he','e'],[15.55,'hey','y'],[16.05,'he','<'],[16.17,'h','<'],[16.28,'','<']];
+{const at=[17.02,17.10,17.24,17.47,17.56,17.74,17.80,17.91,17.97,18.05,18.11,18.17,18.23,18.29,18.38,18.44,18.50,18.55,18.60,18.65,18.70,18.74,18.80];[...REPLY].forEach((c,i)=>K.push([at[i],REPLY.slice(0,i+1),c]))}
+const ease=x=>{x=Math.min(1,Math.max(0,x));return 1-(1-x)**3},$=i=>document.getElementById(i);
+function draw(t){
+  const night=t>=NIGHT,typing=night&&t<SEND+.12;let h='';
+  for(const [i,m] of S.entries()){if(t<m[0])break;const nw=!night&&(i==S.length-1||t<S[i+1][0]),p=nw&&i?ease((t-m[0])/.16):1;
+    h+=`<div class="y ${nw?'new':''}">${m[1]}</div><div class="m ${nw?'new':''}" style="${nw?`font-size:${m[3]}px;`:''}transform:scale(${.9+.1*p});transform-origin:0 50%">${m[2]}</div>`}
+  if(night)h+=`<div class="y new" style="font-size:${t<SEND?22:26}px;padding:10px 0 8px">Tonight</div>`;
+  if(t>=SEND){const p=ease((t-SEND)/.2),old=t>=END;h+=`<div class="m new me ${old?'old':''}" style="font-size:${old?26:34}px;${old?'padding:8px 16px 10px;':''}transform:translateY(${60*(1-p)}px);opacity:${p}">${REPLY}</div>`}
+  if(t>=DOTS&&t<END)h+=`<div class="dots">${[0,1,2].map(i=>`<i style="opacity:${.35+.65*Math.max(0,Math.sin((t-DOTS)*7-i*.9))}"></i>`).join('')}</div>`;
+  if(t>=END)h+=`<div class="m new" style="font-size:40px;margin-top:9px;transform:scale(${.9+.1*ease((t-END)/.18)});transform-origin:0 50%">${LAST}</div>`;
+  $('chat').innerHTML=h;
+  const k=K.filter(k=>k[0]<=t).pop(),s=typing&&t<SEND&&k?k[1]:'',down=t<SEND?0:ease((t-SEND)/.22);
+  $('box').className=s||typing?'':'empty';$('box').innerHTML=typing?s+(t%1<.55||(k&&t-k[0]<.4)?'<b></b>':''):'Message';
+  $('go').className=s?'on':'';$('bar').className=typing?'typing':'';
+  const kb=night&&down<1;$('keys').style.display=kb?'':'none';$('keys').style.transform=`translateY(${262*down}px)`;$('bar').style.bottom=(kb?262*(1-down)+(8*down):8)+'px';
+  const hit=typing&&k&&t-k[0]<.09?k[2]:null;
+  $('keys').innerHTML=['qwertyuiop','asdfghjkl','zxcvbnm<'].map(r=>`<div class="r">${[...r].map(c=>`<div class="k ${c==hit?'hit':''}" ${c=='<'?'style="width:50px"':''}>${c=='<'?'⌫':c}</div>`).join('')}</div>`).join('')+`<div class="r"><div class="k ${hit=='?'?'hit':''}" style="width:50px">?</div><div class="k ${hit==' '?'hit':''}" style="width:220px"></div><div class="k ${hit=='.'?'hit':''}" style="width:50px">.</div></div>`;
+  // the screen is asleep when tonight begins and falls asleep again at the end
+  $('off').style.opacity=night&&t<ON+.14?1-ease((t-ON)/.14):t>23.45?ease((t-23.45)/.4):0;
+  // with the keyboard up the chat scrolls, as anywhere else; without it everything has to fit
+  $('chat').style.transform='';const c=$('chat').getBoundingClientRect(),b=$('bar').getBoundingClientRect(),up=Math.max(0,c.bottom+6-b.top);if(up>0&&!kb)throw Error('chat runs under the text box at '+t);$('chat').style.transform=`translateY(${-up}px)`;return[c.bottom,b.top]
+}
+draw(+(new URLSearchParams(location.search).get('t')||0))
+</script>
