@@ -14,6 +14,7 @@ import Dexie, { type EntityTable } from "dexie";
 import { wordsTitle } from "./speech";
 
 // local = only on this phone; uploaded = the server has the audio (step 2); transcribed = it has text (step 3)
+export type Importance = 0 | 1 | 2; // normal, big, huge
 export type NoteStatus = "local" | "uploaded" | "transcribed";
 
 export type Note = {
@@ -46,6 +47,7 @@ export type Note = {
   decision?: Decision;
   decidedAt?: number;
   parkUntil?: number;  // parked: comes back to Review after this
+  importance?: Importance; // you chose how big its moon is. Unset = never touched (counts as normal)
   doneAt?: number;     // a "do" whose first step you've ticked off
   replyTo?: string;    // an add-on to an idea (said or written): the id of the idea it's about. Add-ons aren't ideas of their own.
 };
@@ -251,7 +253,7 @@ export async function addWritten(d: PocketDB, parent: Note | null, text: string)
 }
 
 // Change something about a note. If the server already has it, mark it so the next sync sends the change.
-export type NotePatch = Partial<Pick<Note, "title" | "topicId" | "decision" | "decidedAt" | "parkUntil" | "nextStep" | "doneAt">>;
+export type NotePatch = Partial<Pick<Note, "title" | "topicId" | "decision" | "decidedAt" | "parkUntil" | "nextStep" | "doneAt" | "importance">>;
 export async function editNote(d: PocketDB, id: string, patch: NotePatch) {
   await d.transaction("rw", d.notes, async () => {
     const n = await d.notes.get(id); if (!n) return;

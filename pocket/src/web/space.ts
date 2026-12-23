@@ -2,8 +2,8 @@
 //
 //  - Sky: the ESO all-sky photo of the Milky Way. Spiral: ESO's photo of galaxy NGC 1232, laid flat under the web, with
 //    thousands of points placed where that photo is bright. Clouds: real nebulae, tinted with the topic's colour.
-//  - Topics are suns. Ideas are planets with real planet surfaces, lit by every sun at once: brighter when closer
-//    (inverse square), dark on the far side. Nothing is "painted" bright.
+//  - One sun sits in the middle. Topics are big planets with real planet surfaces, and their ideas are the moons.
+//    The sun lights one side of everything, and each planet bounces some light, in its own colour, back onto its moons.
 //  - An idea said more than once has rings, one band each time you've said it. The planet's shadow falls across them.
 //
 // Photo credits (the licences require them) are shown to people in Settings and in the "?" key.
@@ -57,6 +57,7 @@ export function starlight(): THREE.Texture {
 const FILM = /* glsl */`vec3 film(vec3 c) { return 1.0 - exp(-c); }`;
 const LIGHTS = /* glsl */`
   uniform vec3 uLightPos[NL]; uniform vec3 uLightCol[NL];
+  float fall(int i, float d2) { return i == 0 ? 1.7 * 5000.0 / (d2 + 5000.0) : min(1.5, 230.0 / (d2 + 50.0)); } // the sun reaches everything; light bounced off a planet only reaches its moons
   uniform vec3 uWaveAt; uniform float uWaveR; uniform float uWaveI;
   float wave(vec3 p) { float d = (distance(p, uWaveAt) - uWaveR) / 5.0; return uWaveI * exp(-d * d); }`;
 
@@ -152,7 +153,7 @@ export function spiral(reach: number, sh: Shared) {
   return { group, amount, stop: () => { gone = true } };
 }
 
-// ---- a topic: a sun ----
+// ---- the sun in the middle ----
 export function sunMaterial(color: THREE.Color, sh: Shared) {
   const m = new THREE.ShaderMaterial({
     transparent: true, uniforms: { map: SUN_MAP, uTime: sh.uTime, uColor: { value: color.clone() }, uOp: { value: 1 }, uHeat: { value: 1 } },
@@ -175,7 +176,7 @@ export function sunMaterial(color: THREE.Color, sh: Shared) {
 }
 const SUN_MAP: { value: THREE.Texture | null } = { value: null };
 
-// ---- ideas and their moons: real planet surfaces, drawn as perfectly round balls on flat cards (cheap at any size) ----
+// ---- topics (planets) and ideas (moons): real planet surfaces, drawn as perfectly round balls on flat cards (cheap at any size) ----
 export class Planets {
   mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private at: THREE.InstancedBufferAttribute; private op: THREE.InstancedBufferAttribute; private n = 0;
@@ -208,13 +209,13 @@ export class Planets {
           float hx = dot(textureGrad(map, vec3(uv + vec2(0.004, 0.0), vL.x), dx, dy).rgb, vec3(0.33)) - h, hy = dot(textureGrad(map, vec3(uv + vec2(0.0, 0.006), vL.x), dx, dy).rgb, vec3(0.33)) - h;
           vec3 east = normalize(cross(vec3(0.0, 1.0, 0.001), N)); vec3 B = normalize(N - rocky * 1.6 * (east * hx + cross(N, east) * hy)); // hills and craters catch the light
           vec3 base = mix(tex, h * vC * 1.9, 0.62), lit = vec3(0.0); float rim = pow(1.0 - z, 3.0);
-          for (int i = 0; i < NL; i++) {                                    // every sun lights every planet
-            vec3 to = uLightPos[i] - vW; float d2 = dot(to, to); vec3 L = to / sqrt(d2);
-            float day = dot(N, L); vec3 in_ = uLightCol[i] * min(1.5, 230.0 / (d2 + 50.0)); // close to a sun it stays a planet, not a white dot
+          for (int i = 0; i < NL; i++) {                                    // the sun, then the glow off each planet
+            vec3 to = uLightPos[i] - vW; float d2 = dot(to, to); if (d2 < 16.0) continue; vec3 L = to / sqrt(d2); // a planet sits in the middle of its own glow: that light is for its moons
+            float day = dot(N, L); vec3 in_ = uLightCol[i] * fall(i, d2);
             lit += in_ * smoothstep(-0.08, 0.25, day) * max(dot(B, L), 0.0) * base;
             lit += in_ * rim * smoothstep(-0.25, 0.6, day) * mix(vC, vec3(1.0), 0.35) * (0.55 - rocky * 0.35);  // thin air glowing at the edge
           }
-          lit += base * (vec3(0.022, 0.025, 0.034) + vC * rim * 0.06 + wave(vW) * 1.2);  // faint starlight, so the dark side isn't a hole
+          lit += base * (vec3(0.05, 0.055, 0.07) + vC * rim * 0.12 + wave(vW) * 1.2);  // faint starlight, so the dark side isn't a hole
           gl_FragColor = vec4(film(lit * 1.9 * vO), a);
         #include <colorspace_fragment>
         }`
@@ -227,6 +228,7 @@ export class Planets {
     this.mesh.geometry.instanceCount = this.n; return i;
   }
   move(i: number, x: number, y: number, z: number) { this.at.setXYZ(i, x, y, z); this.at.needsUpdate = true }
+  size(i: number, r: number) { this.at.setW(i, r); this.at.needsUpdate = true }
   fade(i: number, o: number) { if (Math.abs(this.op.getX(i) - o) > 0.002) { this.op.setX(i, o); this.op.needsUpdate = true } }
 }
 let SURFACE: THREE.DataArrayTexture | null = null;
@@ -255,7 +257,7 @@ export function rings(said: number, color: THREE.Color, seed: number, lights: nu
         float fine = mix(0.45, 1.0, mix(dust(k * 90.0), dust(k * 23.0), 0.6)), R = length(vW - vC) / r; vec3 p = (vW - vC) / R, lit = vec3(0.0);
         for (int i = 0; i < NL; i++) { vec3 to = uLightPos[i] - vC; float d2 = dot(to, to); vec3 L = to / sqrt(d2); float al = dot(p, L);
           float clear = al > 0.0 ? 1.0 : smoothstep(0.94, 1.06, length(p - L * al)); // the planet's own shadow
-          lit += uLightCol[i] * (230.0 / (d2 + 50.0)) * clear; }
+          lit += uLightCol[i] * fall(i, d2) * clear; }
         float g = dot(lit, vec3(0.33));
         gl_FragColor = vec4(film(mix(uColor, vec3(0.9, 0.82, 0.7), 0.3) * fine * (g * 1.1 + 0.1 + wave(vC))), gap * 0.92 * uOp);
         #include <colorspace_fragment>

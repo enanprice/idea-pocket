@@ -99,6 +99,9 @@ alter table public.notes add column if not exists done_at timestamptz;
 alter table public.notes add column if not exists reply_to text; -- the idea a voice reply belongs to (no foreign key: a reply can arrive first)
 create index if not exists notes_reply_to on public.notes (reply_to) where reply_to is not null;
 
+-- How important an idea is: 0 normal, 1 big, 2 huge (the size of its moon). Until this is run it stays on the phone.
+alter table public.notes add column if not exists importance smallint check (importance between 0 and 2);
+
 -- The redesign: subtopics (a topic can sit under one other topic) and topic colours.
 alter table public.topics add column if not exists parent_id text references public.topics on delete set null;
 alter table public.topics add column if not exists color text check (color is null or color ~ '^#[0-9a-fA-F]{6}$');

@@ -11,13 +11,14 @@
 // It talks to the server only through `Remote`, so the tests can use a fake server.
 import { softer } from "./paletteMove";
 import { linkNew, printLocally, replacePrints } from "./recurrence";
-import { dropNote, dropTopic, type Note, type PocketDB } from "./db";
+import { dropNote, dropTopic, type Importance, type Note, type PocketDB } from "./db";
 
 export type RemoteNote = {
   id: string; created_at: string; duration_ms: number; mime: string; size: number;
   topic_id: string | null; audio_path: string; recovered: boolean; transcript: string | null; title: string | null;
   // step 5 (the server needs schema.sql re-run for these; until then they stay on the phone, see `partial`)
   decision?: string | null; decided_at?: string | null; park_until?: string | null; next_step?: string | null; done_at?: string | null; reply_to?: string | null;
+  importance?: number | null; // the server needs schema.sql re-run for this too; until then it stays on the phone
 };
 export const BASE_COLS = ["id", "created_at", "duration_ms", "mime", "size", "topic_id", "audio_path", "recovered", "transcript", "title"] as const;
 export type RemoteTopic = { id: string; name: string; created_at: string; parent_id?: string | null; color?: string | null };
@@ -60,13 +61,14 @@ const message = (e: unknown) => (e as { message?: string })?.message || String(e
 // A network failure (no signal) rather than the server saying no. No point trying the rest of the queue.
 export const isNetworkError = (e: unknown) => (e instanceof RemoteError ? e.status === 0 : e instanceof TypeError || /failed to fetch|load failed|network/i.test(message(e)));
 
+const isImportance = (v: unknown): v is Importance => v === 0 || v === 1 || v === 2;
 const isoOrNull = (ms?: number) => (ms ? iso(ms) : null);
 const msOrUndef = (s?: string | null) => (s ? Date.parse(s) : undefined);
 const toRemote = (n: Note, path: string): RemoteNote => ({
   id: n.id, created_at: iso(n.createdAt), duration_ms: Math.round(n.durationMs), mime: n.mime, size: n.size,
   topic_id: n.topicId, audio_path: path, recovered: !!n.recovered, transcript: n.transcript ?? null, title: n.title ?? null,
   decision: n.decision ?? null, decided_at: isoOrNull(n.decidedAt), park_until: isoOrNull(n.parkUntil), next_step: n.nextStep ?? null,
-  done_at: isoOrNull(n.doneAt), reply_to: n.replyTo ?? null
+  done_at: isoOrNull(n.doneAt), reply_to: n.replyTo ?? null, importance: n.importance ?? null
 });
 // Does this note have anything only the step 5 columns can hold?
 const hasStep5 = (n: Note) => !!(n.decision || n.nextStep || n.doneAt || n.replyTo);
@@ -76,7 +78,8 @@ const fromRemote = (r: RemoteNote): Note => ({
   ...(r.recovered ? { recovered: true } : {}), ...(r.transcript !== null ? { transcript: r.transcript } : {}), ...(r.title ? { title: r.title } : {}),
   ...(r.decision === "do" || r.decision === "park" || r.decision === "kill" ? { decision: r.decision } : {}),
   ...(r.decided_at ? { decidedAt: msOrUndef(r.decided_at) } : {}), ...(r.park_until ? { parkUntil: msOrUndef(r.park_until) } : {}),
-  ...(r.next_step ? { nextStep: r.next_step } : {}), ...(r.done_at ? { doneAt: msOrUndef(r.done_at) } : {}), ...(r.reply_to ? { replyTo: r.reply_to } : {})
+  ...(r.next_step ? { nextStep: r.next_step } : {}), ...(r.done_at ? { doneAt: msOrUndef(r.done_at) } : {}), ...(r.reply_to ? { replyTo: r.reply_to } : {}),
+  ...(isImportance(r.importance) ? { importance: r.importance } : {})
 });
 
 export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts: { force?: boolean; now?: number } = {}): Promise<SyncResult> {
@@ -201,11 +204,13 @@ export async function syncOnce(d: PocketDB, remote: Remote, userId: string, opts
       const fresh = { decision, decidedAt: msOrUndef(r.decided_at), parkUntil: msOrUndef(r.park_until), nextStep: r.next_step || undefined, doneAt: msOrUndef(r.done_at) };
       for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) if (fresh[k] !== n[k]) Object.assign(patch, { [k]: fresh[k] });
     }
+    if (isImportance(r.importance)) { if (r.importance !== (n.importance ?? undefined)) patch.importance = r.importance }
+    else if ("importance" in r && n.importance !== undefined) patch.dirty = now; // chosen before the server had room for it: send it next time
     if (n.by !== userId) patch.by = userId;
     if (!Object.keys(patch).length) continue;
     // not if it was changed here while the list was on its way
     const changed = await d.notes.where("id").equals(r.id).filter(x => !x.dirty).modify(patch);
-    if (changed && Object.keys(patch).some(k => k !== "by")) res.changedElsewhere = (res.changedElsewhere || 0) + 1;
+    if (changed && Object.keys(patch).some(k => k !== "by" && k !== "dirty")) res.changedElsewhere = (res.changedElsewhere || 0) + 1;
   }
   // Notes this phone has that were written out elsewhere (another phone, or a reply this phone missed).
   const written = new Map(serverNotes.filter(r => r.transcript !== null).map(r => [r.id, r]));

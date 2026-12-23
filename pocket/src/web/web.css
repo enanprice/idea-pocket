@@ -54,8 +54,8 @@
 .cw-legend { position: absolute; right: 62px; top: calc(max(10px, env(safe-area-inset-top)) + 120px); z-index: 3; background: #0b0c0ff4; border: 1px solid var(--hair2); border-radius: 3px; padding: 10px 14px; font-size: calc(var(--u) * 0.882); display: grid; gap: 4px; }
 .cw-legend p { margin: 0; display: flex; align-items: center; gap: 12px; }
 .cw-legend span { flex: none; width: 18px; display: inline-grid; place-items: center; }
-.cw-legend .big { width: 13px; height: 13px; margin: 0 2.5px; border-radius: 50%; background: radial-gradient(circle, #fff 0 2.5px, transparent 3px); box-shadow: inset 0 0 0 1px #cfe8d8aa; }
-.cw-legend .mid { width: 11px; height: 11px; margin: 0 3.5px; border-radius: 50%; background: radial-gradient(circle, #f2f2ea 0 2px, transparent 2.5px); box-shadow: inset 0 0 0 1px #cfe8d888; }
+.cw-legend .big { width: 13px; height: 13px; margin: 0 2.5px; border-radius: 50%; background: radial-gradient(circle at 32% 30%, #dff0e4, #6f9a7e 50%, #16211a 85%); }
+.cw-legend .mid { width: 11px; height: 11px; margin: 0 3.5px; border-radius: 50%; background: radial-gradient(circle at 32% 30%, #dff0e4, #6f9a7e 50%, #16211a 85%); transform: scale(.75); }
 .cw-legend .small { width: 5px; height: 5px; margin: 0 6.5px; border-radius: 50%; background: #cfe0d4; }
 .cw-legend .moons { position: relative; height: 14px; }
 .cw-legend .moons::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #cfe0d4; }

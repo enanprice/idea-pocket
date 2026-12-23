@@ -1,10 +1,10 @@
 // The shapes of the things the Cosmic Web draws. The app fills these from your notes (fromNotes.ts);
 // the demo page fills them with made-up ideas (demoData.ts).
 
-// A topic is a star. A subtopic is a smaller star circling its topic.
+// A topic is a big planet. A subtopic is a smaller planet near it. Ideas are their moons.
 export type Topic = { id: string; name: string; color: string; parentId?: string | null };
 
-// Ideas with no topic don't belong to any star: they drift on their own at the edge of the web.
+// Ideas with no topic don't belong to any planet: they drift on their own.
 export const FLOAT = "_float";
 
 export type AddOn = { kind: "voice" | "text"; text: string; at: number };
@@ -19,7 +19,7 @@ export type Idea = {
   said?: number;     // how many times you've said it (Twiceover spots repeats)
   verdict?: "do" | "park" | "kill";
   step?: string;     // your first step, if you've started it
-  addOns?: AddOn[];  // what you added later, by voice or in writing (shown as small moons)
+  addOns?: AddOn[];  // what you added later, by voice or in writing (shown as specks circling it)
   why?: string;      // from the old app's summary, or the demo
   tags?: string[];   // the demo uses these to decide what links
 };

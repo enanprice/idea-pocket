@@ -437,6 +437,17 @@ describe("decisions and replies (step 5)", () => {
     expect((await d.notes.get(note.id))!.dirty).toBeUndefined();
   });
 
+  it("an idea's importance goes both ways, and one chosen before the server had room for it isn't lost", async () => {
+    const note = await record(); await editNote(d, note.id, { importance: 2 }); await syncOnce(d, server, "u");
+    expect(server.notes.get(note.id)?.importance).toBe(2);
+    server.notes.get(note.id)!.importance = 1; await syncOnce(d, server, "u"); // changed on another phone
+    expect((await d.notes.get(note.id))!.importance).toBe(1);
+    delete server.notes.get(note.id)!.importance; await syncOnce(d, server, "u"); // the column isn't there yet
+    expect((await d.notes.get(note.id))!.importance).toBe(1);
+    server.notes.get(note.id)!.importance = null; await syncOnce(d, server, "u"); await syncOnce(d, server, "u"); // it's just been added, empty
+    const n = (await d.notes.get(note.id))!; expect(n.importance).toBe(1); expect(n.dirty).toBeUndefined(); expect(server.notes.get(note.id)?.importance).toBe(1);
+  });
+
   it("undoing a decision clears it", async () => {
     const note = await record(); await decide(d, note.id, "kill"); await decide(d, note.id, undefined);
     const n = (await d.notes.get(note.id))!;

@@ -28,14 +28,14 @@ import { FLOAT, type Selection, type View, type WebData } from "./types";
 type Kind = "topic" | "sub" | "idea";
 type NodeRec = {
   id: string; kind: Kind; topicId: string; pos: THREE.Vector3; base: THREE.Vector3; radius: number; floating: boolean;
-  group: THREE.Group; color: THREE.Color; sun?: THREE.ShaderMaterial; light: number; glow?: THREE.SpriteMaterial; ring?: THREE.ShaderMaterial; ball: number;
+  group: THREE.Group; color: THREE.Color; light: number; grow: number; ring?: THREE.ShaderMaterial; ball: number;
   label: CSS2DObject; shown: number; moons: number[]; op: number; target: number; want: number; lv: number; lw: number; lh?: number; below: boolean; phase: number;
 };
 type LinkRec = {
   id: string; a: string; b: string; cross: boolean; pts: THREE.Vector3[];
   line: Line2; mat: LineMaterial; op: number; target: number; base: number;
 };
-type Fader = { mat: THREE.Material & { opacity: number }; op: number; target: number; base: number; a: string; b?: string; cloud?: number };
+type Fader = { mat: THREE.Material & { opacity: number }; op: number; target: number; base: number; a: string; b?: string; cloud?: number; sprite?: THREE.Sprite };
 
 const BG = 0x05070a;
 const TAIL = 90; // specks of light in a comet's tail
@@ -44,6 +44,10 @@ const FLOAT_COLOR = new THREE.Color("#9a9482");
 const WHITE = new THREE.Color("#ffffff");
 const AMBER = new THREE.Color("#f4b860");
 
+const STAR = new THREE.Vector3(0, 3, 0); // the one sun, in the middle
+export const MOON = [1.3, 2.3, 3.6]; // an idea's size: normal, big, huge
+const PLANETS = [0, 4, 5, 1], ROCKS = [2, 3]; // which photographed surfaces: gas giants, Venus and Mars for topics; the Moon and Mercury for ideas
+const ORBITS = [5, 8, 12, 17, 23]; // how many moons fit on each orbit, going out
 const SUN_BALL = new THREE.SphereGeometry(1, 48, 32);
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -76,7 +80,7 @@ export class CosmicScene {
   private down: { x: number; y: number; t: number } | null = null;
   private tex = starlight();
   private sh!: Shared; private planets!: Planets; private skyBox!: THREE.Group; private galaxy!: ReturnType<typeof spiral>;
-  private glints!: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; private balls: NodeRec[] = [];
+  private star!: { mat: THREE.ShaderMaterial; glow: THREE.SpriteMaterial }; private glints!: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; private balls: NodeRec[] = [];
   private lights = 1; private waveT = -1; private frameNo = 0; private slow = 0; private v = new THREE.Vector3();
   onPick: (s: Selection | null) => void = () => {};
   onMove: () => void = () => {};
@@ -115,14 +119,14 @@ export class CosmicScene {
   private gone = false;
 
   // ---------- a new idea arrives ----------
-  // It falls in like a comet, spiralling round its topic's sun until it settles into its own place, then its lines appear.
+  // It falls in like a comet, spiralling round its topic's planet until it settles into its own place, then its lines appear.
   private comet: { n: NodeRec; sun: THREE.Vector3; axis: THREE.Vector3; p: number; after: number; head: THREE.Sprite; tail: THREE.Points; done: () => void } | null = null;
   land(id: string, done: () => void) {
     const n = this.nodes.get(id); if (!n) { done(); return }
     this.endComet(); this.select(null, false); this.controls.autoRotate = false;
-    const star = this.nodes.get(n.topicId), sun = star ? star.pos.clone() : new THREE.Vector3(0, 3, 0), out = n.base.clone().sub(sun), d = out.length(), to = out.clone().multiplyScalar(-1 / (d || 1));
-    // watch from the side, so the sun and the way in are both in view and the planet shows a lit and a dark half
-    const now = this.camera.position.clone().sub(this.controls.target).normalize(), side = now.addScaledVector(to, -now.dot(to)); if (side.lengthSq() < 0.01) side.set(0, 1, 0).addScaledVector(to, -to.y); side.normalize();
+    const star = this.nodes.get(n.topicId), sun = star ? star.pos.clone() : STAR.clone(), out = n.base.clone().sub(sun), d = out.length(), to = out.clone().multiplyScalar(-1 / (d || 1));
+    // watch from the sunny side, so the planet, its moons and the way in are all in view and lit
+    const now = star ? this.sunny(sun) : this.camera.position.clone().sub(this.controls.target).normalize(), side = now.addScaledVector(to, -now.dot(to)); if (side.lengthSq() < 0.01) side.set(0, 1, 0).addScaledVector(to, -to.y); side.normalize();
     this.flyTo(sun.clone().lerp(n.base, star ? 0.15 : 0.6), this.fitDist(star ? d + n.radius + 3 : Math.max(14, d * 0.6)), 2000, side.clone().addScaledVector(to, 0.3));
     if (still()) { done(); return } // it's simply there
     const glow = { map: this.tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
@@ -150,7 +154,7 @@ export class CosmicScene {
       c.p = Math.min(1, c.p + dt / 4.2);
       const home = (n.floating ? n.pos : n.base).clone(), pos = c.tail.geometry.getAttribute("position") as THREE.BufferAttribute, col = c.tail.geometry.getAttribute("color") as THREE.BufferAttribute, v = new THREE.Vector3(), away = new THREE.Vector3();
       const heat = Math.pow(1 - clamp(c.p, 0, 1), 0.7);
-      for (let i = 0; i < TAIL; i++) { // like a real comet's, the tail trails behind and is blown away from the sun
+      for (let i = 0; i < TAIL; i++) { // like a real comet's, the tail trails behind and is blown outwards
         const f = i / TAIL; this.inbound(c, c.p - f * 0.2, home, v); away.copy(v).sub(c.sun).normalize(); v.addScaledVector(away, f * f * 5 * heat);
         const o = Math.pow(1 - f, 1.7) * 0.75 * heat; pos.setXYZ(i, v.x, v.y, v.z);
         col.setXYZ(i, o * (1 - f * 0.35), o * (0.92 - f * 0.12), o * (0.78 + f * 0.22)); // warm dust near the head, bluer gas behind
@@ -172,12 +176,14 @@ export class CosmicScene {
     const { topics, ideas, links } = this.data;
     const near = ideas.reduce((n, i) => n + 1 + Math.min(6, i.addOns?.length || 0), 0);
     this.lights = Math.min(MAX_LIGHTS, topics.length + 1); this.sh = shared(this.lights); loadSun();
-    // the galaxy's own bright middle: a soft, warm light that ideas with no topic sit in
-    this.sh.uLightPos.value[0].set(0, 3, 0); this.sh.uLightCol.value[0].set("#ffdcae").multiplyScalar(0.45);
-    this.planets = new Planets(near, this.lights, this.sh); this.scene.add(this.planets.mesh);
+    this.sh.uLightPos.value[0].copy(STAR); this.sh.uLightCol.value[0].set("#fff1dc");
+    const gold = new THREE.Color("#ffd49a"), sun = new THREE.Mesh(SUN_BALL, sunMaterial(gold, this.sh)); sun.position.copy(STAR); sun.scale.setScalar(3.6);
+    const glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, color: gold.clone().lerp(WHITE, 0.4), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); glare.position.copy(STAR); glare.scale.setScalar(84);
+    this.star = { mat: sun.material, glow: glare.material }; this.scene.add(sun, glare);
+    this.planets = new Planets(near + topics.length, this.lights, this.sh); this.scene.add(this.planets.mesh);
     const known = new Set(topics.map(t => t.id));
     const mains = topics.filter(t => !t.parentId || !known.has(t.parentId));
-    const n = mains.length, R = n <= 1 ? 0 : n === 2 ? 44 : 46 + n * 2.5;
+    const n = mains.length, R = n <= 1 ? 36 : n === 2 ? 44 : 46 + n * 4;
     const centers = new Map<string, THREE.Vector3>();
     mains.forEach((t, i) => {
       const a = (i / Math.max(1, n)) * Math.PI * 2 + 0.4;
@@ -189,45 +195,41 @@ export class CosmicScene {
       const out = Math.atan2(c.z, c.x) || 0;
       subs.forEach((s, j) => {
         const a = out + (subs.length === 1 ? 0.9 : (j / (subs.length - 1) - 0.5) * 2.2 + 0.4);
-        centers.set(s.id, c.clone().add(new THREE.Vector3(Math.cos(a) * 23, (j % 2 ? 1 : -1) * 6, Math.sin(a) * 23)));
+        centers.set(s.id, c.clone().add(new THREE.Vector3(Math.cos(a) * 36, (j % 2 ? 1 : -1) * 8, Math.sin(a) * 36)));
       });
     }
-    const degree = new Map<string, number>();
-    for (const l of links) { degree.set(l.a, (degree.get(l.a) || 0) + 1); degree.set(l.b, (degree.get(l.b) || 0) + 1) }
-
     for (const t of topics) {
       const c = centers.get(t.id); if (!c) continue;
       const sub = !!t.parentId && known.has(t.parentId), color = new THREE.Color(t.color);
-      this.addNode({ id: t.id, kind: sub ? "sub" : "topic", topicId: t.id, pos: c, radius: sub ? 1.7 : 2.6, color, label: t.name });
+      this.addNode({ id: t.id, kind: sub ? "sub" : "topic", topicId: t.id, pos: c, radius: sub ? 4.6 : 9.5, color, label: t.name });
       const neb = new THREE.Sprite(new THREE.SpriteMaterial({ color: color.clone().lerp(WHITE, 0.12), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, rotation: hash(t.id + "n") * 6.3 }));
       neb.position.copy(c); neb.scale.setScalar(sub ? 46 : 92); neb.renderOrder = -3; neb.visible = false; this.scene.add(neb);
       nebula(Math.floor(hash(t.id + "neb") * 4), x => { neb.material.map = x; neb.material.needsUpdate = true; neb.visible = true });
-      this.clouds.push({ mat: neb.material, op: 0, target: 0.3, base: sub ? 0.2 : 0.3, a: t.id, cloud: sub ? 23 : 46 });
-      // a thin, tilted orbit ring: where the topic's ideas live
-      const r = sub ? 10 : 15, pts = Array.from({ length: 97 }, (_, i) => { const a = (i / 96) * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r) });
-      const ringMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.1, depthWrite: false });
-      const loop = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat);
-      loop.position.copy(c); loop.rotation.set(0.35 + hash(t.id) * 0.3, 0, -0.2 + hash(t.id + "z") * 0.4); this.scene.add(loop);
-      this.clouds.push({ mat: ringMat, op: 0.1, target: 0.1, base: 0.1, a: t.id });
-      if (sub) this.addBranch(centers.get(t.parentId!)!, c, color, 0.3, t.id, t.parentId!);
+      this.clouds.push({ mat: neb.material, op: 0, target: 0.3, base: sub ? 0.2 : 0.3, a: t.id, cloud: sub ? 23 : 46, sprite: neb });
+      if (sub) this.addBranch(centers.get(t.parentId!)!, c, color, 0.2, t.id, t.parentId!);
 
-      // this topic's own ideas, spread evenly on a shell around it (a "Fibonacci sphere")
-      const mine = ideas.filter(i => i.topicId === t.id), k = mine.length;
-      mine.forEach((idea, j) => {
-        const y = k === 1 ? 0 : 1 - (j / (k - 1)) * 2, rr = Math.sqrt(1 - y * y), th = j * 2.39996;
-        const dist = (sub ? 10 : 12) + (j % 3) * (sub ? 2.6 : 2.8);
-        const p = new THREE.Vector3(Math.cos(th) * rr, y * 0.7, Math.sin(th) * rr).multiplyScalar(dist).add(c);
-        this.addIdea(idea, t.id, p, color, degree.get(idea.id) || 0);
-        this.addBranch(c, p, color, 0.11, idea.id, t.id);
-      });
+      // Its ideas are moons, each with its own place on an orbit. Oldest first, so a new one never moves the others.
+      const mine = ideas.filter(i => i.topicId === t.id).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || (a.id < b.id ? -1 : 1));
+      const tilt = new THREE.Euler(0.3 + hash(t.id) * 0.3, 0, -0.2 + hash(t.id + "z") * 0.4), gap = sub ? 4 : 5;
+      for (let o = 0, from = 0; from < mine.length; o++) {
+        const room = ORBITS[o] ?? 30, r = (sub ? 9.5 : 16.5) + o * gap, turn = hash(t.id + o) * 6.3;
+        const pts = Array.from({ length: 129 }, (_, i) => { const a = (i / 128) * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r) });
+        const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.16, depthWrite: false }), loop = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
+        loop.position.copy(c); loop.rotation.copy(tilt); this.scene.add(loop); this.clouds.push({ mat, op: 0.16, target: 0.16, base: 0.16, a: t.id });
+        mine.slice(from, from + room).forEach((idea, j) => {
+          const a = turn + j * 2.39996; // each lands in the widest gap left by the ones before it
+          this.addIdea(idea, t.id, new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r).applyEuler(tilt).add(c), color);
+        });
+        from += room;
+      }
     }
 
-    // Ideas with no topic don't belong to any star. With three or more topics they drift in the open space in the middle;
+    // Ideas with no topic don't belong to any planet. With three or more topics they drift in the open space in the middle;
     // otherwise on a loose belt out past the topics.
     const topicsReach = Math.max(25, ...[...this.nodes.values()].map(n => n.pos.length() + 16));
     for (const idea of ideas.filter(i => i.topicId === FLOAT || !centers.has(i.topicId))) {
-      const a = hash(idea.id) * Math.PI * 2, r = n >= 3 ? R * (0.12 + hash(idea.id + "r") * 0.26) : topicsReach + 14 + hash(idea.id + "r") * 14;
-      this.addIdea(idea, FLOAT, new THREE.Vector3(Math.cos(a) * r, (hash(idea.id + "y") - 0.5) * 24, Math.sin(a) * r), FLOAT_COLOR, degree.get(idea.id) || 0, true);
+      const a = hash(idea.id) * Math.PI * 2, r = n >= 3 ? R * (0.2 + hash(idea.id + "r") * 0.2) : topicsReach + 14 + hash(idea.id + "r") * 14;
+      this.addIdea(idea, FLOAT, new THREE.Vector3(Math.cos(a) * r, (hash(idea.id + "y") - 0.5) * 24, Math.sin(a) * r), FLOAT_COLOR, true);
     }
 
     this.extent = Math.max(30, ...[...this.nodes.values()].map(n => n.pos.length() + n.radius + 6));
@@ -260,37 +262,35 @@ export class CosmicScene {
     this.branches.push({ mat, op, target: op, base: op, a, b });
   }
 
-  private addIdea(idea: WebData["ideas"][number], topicId: string, p: THREE.Vector3, color: THREE.Color, degree: number, floating = false) {
-    const extra = Math.min(6, idea.addOns?.length || 0);
-    const radius = 0.8 + 0.2 * degree + 0.1 * extra;
-    this.addNode({ id: idea.id, kind: "idea", topicId, pos: p, radius, color, label: idea.title, floating, moons: extra, said: idea.said || 1 });
+  private addIdea(idea: WebData["ideas"][number], topicId: string, p: THREE.Vector3, color: THREE.Color, floating = false) {
+    this.addNode({ id: idea.id, kind: "idea", topicId, pos: p, radius: MOON[0], color, label: idea.title, floating, moons: Math.min(6, idea.addOns?.length || 0), said: idea.said || 1 });
   }
 
   private addNode(o: { id: string; kind: Kind; topicId: string; pos: THREE.Vector3; radius: number; color: THREE.Color; label: string; floating?: boolean; moons?: number; said?: number }) {
     const group = new THREE.Group(); group.position.copy(o.pos); this.scene.add(group);
     const star = o.kind !== "idea";
-    let sun: THREE.ShaderMaterial | undefined, glow: THREE.SpriteMaterial | undefined, ring: THREE.ShaderMaterial | undefined, light = -1, ball = -1;
-    const seed = hash(o.id), moons: number[] = [];
+    let ring: THREE.ShaderMaterial | undefined, light = -1;
+    const seed = hash(o.id), moons: number[] = [], skins = star ? PLANETS : ROCKS;
+    const ball = this.planets.add(o.pos, o.radius, o.color, skins[Math.floor(hash(o.id + "k") * skins.length)], hash(o.id + "s"), star ? 0.025 : 0.05 + seed * 0.05);
     if (star) {
-      sun = sunMaterial(o.color, this.sh); const m = new THREE.Mesh(SUN_BALL, sun); m.scale.setScalar(o.radius); m.rotation.set(seed, seed * 6, 0); group.add(m);
-      glow = new THREE.SpriteMaterial({ map: this.tex, color: o.color.clone().lerp(WHITE, 0.3), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
-      const s = new THREE.Sprite(glow); s.scale.setScalar(o.radius * (o.kind === "topic" ? 24 : 18)); group.add(s);
       light = 1 + [...this.nodes.values()].filter(n => n.kind !== "idea").length;
       if (light < this.lights) this.sh.uLightPos.value[light].copy(o.pos); else light = -1;
     } else {
-      ball = this.planets.add(o.pos, o.radius, o.color, Math.floor(seed * 6), hash(o.id + "s"), 0.05 + seed * 0.05);
       if ((o.said || 1) > 1) { const r = rings(o.said!, AMBER, seed, this.lights, this.sh); r.scale.setScalar(o.radius); group.add(r); ring = r.material }
-      // one moon for each thing added to the idea later. They show when you're close.
-      for (let i = 0; i < (o.moons || 0); i++) moons.push(this.planets.add(o.pos, 0.2 + ((seed * 10 + i) % 1) * 0.08, WHITE, 2 + (i % 2), (seed + i * 0.3) % 1, 0.1));
+      // a speck circling it for each thing added to the idea later. They show when you're close.
+      for (let i = 0; i < (o.moons || 0); i++) moons.push(this.planets.add(o.pos, 0.14 + ((seed * 10 + i) % 1) * 0.06, WHITE, 2 + (i % 2), (seed + i * 0.3) % 1, 0.1));
     }
     const div = document.createElement("div");
     div.className = "cw-label " + (o.kind === "topic" ? "cw-topic" : o.kind === "sub" ? "cw-subtopic" : o.floating ? "cw-idea cw-floating" : "cw-idea");
     div.textContent = o.label;
     if (star) div.style.setProperty("--c", "#" + o.color.getHexString());
     const label = new CSS2DObject(div); label.position.set(0, o.radius + (star ? 3 : 1.6), 0); label.center.set(0.5, 1); group.add(label);
-    const n: NodeRec = { id: o.id, kind: o.kind, topicId: o.topicId, pos: o.pos.clone(), base: o.pos.clone(), radius: o.radius, floating: !!o.floating, group, color: o.color, sun, light, glow, ring, ball, label, shown: -1, moons, op: 1, target: 1, want: 0, lv: 0, lw: 0, below: false, phase: seed * 10 };
-    this.nodes.set(o.id, n); if (ball >= 0) this.balls.push(n);
+    const n: NodeRec = { id: o.id, kind: o.kind, topicId: o.topicId, pos: o.pos.clone(), base: o.pos.clone(), radius: o.radius, floating: !!o.floating, group, color: o.color, light, grow: o.radius, ring, ball, label, shown: -1, moons, op: 1, target: 1, want: 0, lv: 0, lw: 0, below: false, phase: seed * 10 };
+    this.nodes.set(o.id, n); if (!star) this.balls.push(n);
   }
+
+  // How important you've said each idea is: its moon grows or shrinks to match, without redrawing the web.
+  sizes(of: Map<string, number>) { for (const n of this.balls) n.grow = MOON[of.get(n.id) || 0] || MOON[0]; this.busyUntil = Math.max(this.busyUntil, performance.now() + 1500) }
 
   // ---------- views ----------
   private family(topicId: string) { return new Set(this.data.topics.filter(t => t.id === topicId || t.parentId === topicId).map(t => t.id)) }
@@ -354,20 +354,28 @@ export class CosmicScene {
   private lit = new Set<string>();
   private focus() {
     const s = this.sel; if (!s) return;
-    if (s.kind === "topic") { // the sun in the middle, with as much of its family as fits without shrinking it to a dot
-      const sun = this.nodes.get(s.id), fam = this.family(s.id); if (!sun) return;
-      const far = Math.max(0, ...[...this.nodes.values()].filter(n => fam.has(n.topicId)).map(n => n.pos.distanceTo(sun.pos)));
-      this.flyTo(sun.pos.clone(), this.fitDist(clamp(far + 3, 8, 16)));
+    if (s.kind === "topic") { // the planet in the middle, with as much of its family as fits without shrinking it to a dot
+      const n = this.nodes.get(s.id), fam = this.family(s.id); if (!n) return;
+      const far = Math.max(0, ...[...this.nodes.values()].filter(x => fam.has(x.topicId)).map(x => x.pos.distanceTo(n.pos)));
+      this.flyTo(n.pos.clone(), this.fitDist(clamp(far + 3, n.radius * 1.8, 25)), 1100, this.sunny(n.pos));
     }
     else if (s.kind === "idea") {
-      // come round to where its sun lights the side facing you, with some shadow left so it looks round
-      const n = this.nodes.get(s.id)!, sun = this.nodes.get(n.topicId), to = (sun ? sun.pos.clone() : new THREE.Vector3(0, 3, 0)).sub(n.pos).normalize();
-      const now = this.camera.position.clone().sub(this.controls.target).normalize(), side = now.addScaledVector(to, -now.dot(to)); if (side.lengthSq() < 0.01) side.set(0, 1, 0);
-      this.flyTo(n.pos.clone(), this.fitDist(n.radius * 4.2 + 2), 1100, to.multiplyScalar(0.62).addScaledVector(side.normalize(), 0.78));
+      // Come round to its sunlit side, with some shadow left so it looks round, and never with its planet in the way.
+      const n = this.nodes.get(s.id)!, planet = this.nodes.get(n.topicId), dist = this.fitDist(n.grow * 4.2 + 2), to = STAR.clone().sub(n.pos).normalize();
+      const now = this.camera.position.clone().sub(this.controls.target).normalize(), side = now.addScaledVector(to, -now.dot(to)); if (side.lengthSq() < 0.01) side.set(0, 1, 0).addScaledVector(to, -to.y); side.normalize();
+      let best = new THREE.Vector3(), room = -1;
+      for (let i = 0; i < 8; i++) {
+        const dir = to.clone().multiplyScalar(0.55).addScaledVector(side.clone().applyAxisAngle(to, (i % 2 ? -1 : 1) * Math.ceil(i / 2) * (Math.PI / 4)), 0.83);
+        const clear = planet ? new THREE.Line3(n.pos, n.pos.clone().addScaledVector(dir, dist)).closestPointToPoint(planet.pos, true, this.v).distanceTo(planet.pos) - planet.radius : 9;
+        if (clear > room) { room = clear; best = dir } if (clear > 2.5) break;
+      }
+      this.flyTo(n.pos.clone(), dist, 1100, best);
     }
     else if (s.kind === "link") { const l = this.links.find(x => x.id === s.id)!; this.frame(l.pts.filter((_, i) => i % 10 === 0).concat([l.pts[l.pts.length - 1]]), 5) }
     else this.frame([...this.lit].map(id => this.nodes.get(id)!.pos), 6);
   }
+  // A direction to look from that shows a planet mostly lit: above, towards the sun and a little to one side.
+  private sunny(at: THREE.Vector3) { const to = STAR.clone().sub(at).setY(0).normalize(); return new THREE.Vector3(to.x * 0.55 - to.z * 0.45, 0.72, to.z * 0.55 + to.x * 0.45) }
   // How far back the camera must sit for a ball of this size to fit in the visible part of the screen.
   private fitDist(radius: number) {
     const v = Math.tan((this.camera.fov * Math.PI) / 360) * Math.max(0.35, (this.h - this.inset - this.top) / this.h), hv = Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
@@ -484,7 +492,11 @@ export class CosmicScene {
       if (n === this.comet?.n) this.flyComet(dt, now);
       n.op += (n.target - n.op) * k;
       n.group.visible = n.op > 0.01;
-      if (n.sun) { n.sun.uniforms.uOp.value = n.op; n.glow!.opacity = n.op * 0.9 } else this.planets.fade(n.ball, n.op);
+      if (n.radius !== n.grow) {
+        n.radius = this.calm || Math.abs(n.grow - n.radius) < 0.01 ? n.grow : n.radius + (n.grow - n.radius) * k * 0.6; this.planets.size(n.ball, n.radius);
+        const ring = n.group.children.find(c => c instanceof THREE.Mesh); ring?.scale.setScalar(n.radius);
+      }
+      this.planets.fade(n.ball, n.op);
       if (n.ring) n.ring.uniforms.uOp.value = n.op;
       const dist = cam.distanceTo(n.pos);
       let lo: number;
@@ -510,11 +522,11 @@ export class CosmicScene {
     // place names from most to least important; skip any that would overlap one already placed
     if (place) {
     want.sort((a, b) => b.prio - a.prio);
-    const placed: { x1: number; y1: number; x2: number; y2: number; of?: NodeRec; sun?: boolean }[] = [{ x1: 0, x2: this.w, y1: -50, y2: this.top - 8 }, { x1: this.w - 60, x2: this.w + 400, y1: -50, y2: 196 }], show = new Map<NodeRec, number>();
+    const placed: { x1: number; y1: number; x2: number; y2: number; of?: NodeRec }[] = [{ x1: 0, x2: this.w, y1: -50, y2: this.top - 8 }, { x1: this.w - 60, x2: this.w + 400, y1: -50, y2: 196 }], show = new Map<NodeRec, number>();
     const size = new Map<NodeRec, number>();
-    for (const n of this.nodes.values()) { // no names across suns, planets or rings
+    for (const n of this.nodes.values()) { // no names across planets, moons or rings
       const r = ((n.radius * f) / cam.distanceTo(n.pos)) * (n.ring ? 2.3 : 1); size.set(n, r); if (r < 5 || n.op < 0.3) continue;
-      const p = this.toScreen(n.pos); if (!p.behind) placed.push({ x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r, of: n, sun: !!n.sun });
+      const p = this.toScreen(n.pos); if (!p.behind) placed.push({ x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r, of: n });
     }
     for (const w of want) {
       const el = w.n.label.element;
@@ -542,24 +554,21 @@ export class CosmicScene {
     for (const b of this.branches) { b.op = due && b.a === due ? 0 : b.op + (b.target - b.op) * k; b.mat.opacity = b.op }
     for (const c of this.clouds) {
       c.op += (c.target - c.op) * k; // gas is thin: from inside a nebula you barely see it
+      if (c.sprite) { const n = this.nodes.get(c.a)!; c.sprite.position.copy(n.pos).sub(cam).setLength(n.radius * 1.6).add(n.pos) } // behind its planet: at the same depth the two flicker
       c.mat.opacity = c.cloud ? c.op * clamp(cam.distanceTo(this.nodes.get(c.a)!.pos) / (c.cloud * 2.6), 0.22, 1) : c.op;
     }
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
   };
 
-  // Everything to do with light: suns that shimmer, the flash from a tap, and exposure that adjusts like a camera's.
+  // Everything to do with light: a sun that shimmers, the flash from a tap, and exposure that adjusts like a camera's.
   private light(dt: number, time: number, busy: boolean) {
     const sh = this.sh; sh.uTime.value = time; this.skyBox.position.copy(this.camera.position);
     if (this.waveT >= 0) { this.waveT += dt; sh.uWaveR.value = this.waveT * 26; sh.uWaveI.value = Math.max(0, 1 - this.waveT / 1.8); if (this.waveT > 1.8) this.waveT = -1 }
-    let glare = 0;
-    for (const n of this.nodes.values()) {
-      if (!n.sun) continue;
-      const heat = 1 + 0.05 * Math.sin(time * 0.7 + n.phase) + (this.waveT >= 0 && this.sel?.id === n.id ? 0.9 * sh.uWaveI.value : 0);
-      n.sun.uniforms.uHeat.value = heat * (1 + 1.4 * clamp((this.camera.position.distanceTo(n.pos) - 60) / 80, 0, 1)); // from afar only the glare is left; close up you see the surface
-      if (n.light > 0) sh.uLightCol.value[n.light].copy(n.color).lerp(WHITE, 0.55).multiplyScalar(heat * (n.kind === "topic" ? 1 : 0.8) * Math.max(0.35, n.op));
-      glare += (n.op * n.radius * n.radius) / this.camera.position.distanceToSquared(n.pos);
-    }
+    const far = this.camera.position.distanceTo(STAR), glare = (3.6 * 3.6) / (far * far);
+    this.star.mat.uniforms.uHeat.value = (1 + 0.04 * Math.sin(time * 0.7)) * (1 + 1.4 * clamp((far - 60) / 80, 0, 1)); // from afar only the glare is left; close up you see the surface
+    this.star.glow.opacity = this.sel || this.view.mode !== "all" ? 0.6 : 0.9;
+    for (const n of this.nodes.values()) if (n.light > 0) sh.uLightCol.value[n.light].copy(n.color).lerp(WHITE, 0.2).multiplyScalar((n.kind === "topic" ? 0.34 : 0.24) * n.op); // sunlight bounced off the planet
     const quiet = this.sel || this.view.mode !== "all" ? 0.5 : 1, want = quiet / (1 + glare * 22); // look at something bright and the background darkens
     sh.uExposure.value += (want - sh.uExposure.value) * (1 - Math.exp(-dt * 2.5));
     // If this phone can't keep up, draw slightly fewer pixels rather than stutter.
