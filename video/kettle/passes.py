@@ -10,7 +10,7 @@ def do(name, which, sun=None, box=None, spp=96, direct=False, **p):
 if __name__ == '__main__':
     do('sky', 'sky', on=1); do('sky_off', 'sky', box='switch', spp=160, on=0); do('lamp', 'lamp', on=1); do('lamp_off', 'lamp', box='switch', spp=160, on=0)
     for i in T.BOUNCE: do(f'sun{i:03d}', 'sun', T.sun(T.KEYS[i])[:2], spp=48, on=1)
-    for i, t in enumerate(T.KEYS): do(f'dir{i:03d}', 'sun', T.sun(t)[:2], spp=24, direct=True, on=1)
+    for i, t in enumerate(T.KEYS): do(f'dir{i:03d}', 'sun', T.sun(t)[:2], spp=12, direct=True, on=1)
     for i in T.OFF: do(f'dir{i:03d}_off', 'sun', T.sun(T.KEYS[i])[:2], box='switch', spp=32, direct=True, on=0)
     for i in T.OFFB: do(f'sun{i:03d}_off', 'sun', T.sun(T.KEYS[i])[:2], box='switch', spp=64, on=0)
     for f in T.SHAKY: do(f'mug{f:03d}', 'lamp', box='mug', spp=64, on=1, cup=T.cup(f/T.FPS))
