@@ -4,7 +4,7 @@ import look as L; from PIL import Image; from scipy.ndimage import gaussian_filt
 W, H = 1080, 1920; V = L.view('AgX - Medium High Contrast')
 bb = lambda T: L.bb(T)/L.bb(3900)
 # how strong each light is in each year: (strength, colour temperature)
-MIX = {'2022': dict(lamp=(.85, 2950), window=(.05, 9000), room=(.005, 5000)), '2023': dict(lamp=(.80, 2850), window=(.15, 8000), room=(.006, 5000)), '2024': dict(bulbs=(3.2, 0), window=(.45, 9000), room=(.026, 3300)), '2025': dict(street=(34., 9000), window=(.30, 9000), room=(.0075, 7000)), '2026': dict(lamp=(.55, 3150), window=(.13, 8500), room=(.0035, 4500)), 'tonight': dict(lamp=(.46, 2950), window=(.12, 9000), room=(.0030, 4600))}
+MIX = {'2022': dict(lamp=(.85, 2950), window=(.05, 9000), room=(.005, 5000)), '2023': dict(lamp=(.80, 2850), window=(.15, 8000), room=(.006, 5000)), '2024': dict(bulbs=(3.2, 0), window=(.32, 9000), room=(.022, 3300)), '2025': dict(street=(34., 9000), window=(.30, 9000), room=(.0075, 7000)), '2026': dict(lamp=(.55, 3150), window=(.13, 8500), room=(.0035, 4500)), 'tonight': dict(lamp=(.46, 2950), window=(.12, 9000), room=(.0030, 4600))}
 EXP, UI, GLOW = 7.5, 1.3, .11                                  # exposure; brightness of the screen as filmed; its light on the table
 def homography(src, dst): A = []; [A.extend(([x, y, 1, 0, 0, 0, -u*x, -u*y], [0, 0, 0, x, y, 1, -v*x, -v*y])) for (x, y), (u, v) in zip(src, dst)]; return np.append(np.linalg.solve(np.array(A, float), np.array(dst, float).ravel()), 1).reshape(3, 3)
 def layer(f): x = L.read(f); return x if x.shape[1] == C.W else np.stack([np.asarray(Image.fromarray(x[..., i]).resize((C.W, C.H), 3)) for i in range(3)], -1).clip(0)
@@ -17,7 +17,7 @@ def screen(png, mask=False):                                                # th
 def smudge():                                                   # the same finger marks the glass has in 3D; they scatter a little of the screen
     f = np.asarray(Image.open(L.os.path.dirname(L.os.path.abspath(L.__file__))+'/assets/steel.png'), 'f4')[..., 0]/255; c = [C.px(C.on_phone(a*C.PW/2, b*C.PL/2)) for a, b in ((-1, 1), (1, 1), (1, -1), (-1, -1))]; h, w = f.shape; M = homography(c, [(.565*w, (1-1.04)*h), (.985*w, (1-1.04)*h), (.985*w, .98*h), (.565*w, .98*h)]); q = np.einsum('ij,jhw->ihw', M, np.stack([_X+.5, _Y+.5, np.ones_like(_X)])); return map_coordinates(f, [q[1]/q[2] % h, q[0]/q[2] % w], order=1, mode='wrap')[..., None]
 def add_screen(x, glow, state, png):
-    u = screen(png); p = (np.asarray(Image.open(png).convert('RGB').resize((39, 86), 4), 'f4')/255)**2.2; x = x+glow*(p.mean((0, 1))*[1, 1, 1.15])*GLOW*(.7 if state == '2025' else 1)
+    u = screen(png); p = (np.asarray(Image.open(png).convert('RGB').resize((39, 86), 4), 'f4')/255)**2.2; p = p.mean((0, 1)); x = x+glow*(.45*p+.55*p.mean()*np.array([1.08, 1, .84]))*GLOW*(.7 if state == '2025' else 1)
     x = x*(1-.40*MASK(png))                                     # keep the haze on the glass from washing out the words
     return (x*EXP+u*UI*(1-.10*SMUDGE)+G(u, (26, 26, 0))*UI*(.012+.05*SMUDGE)).astype('f4')
 def light(state, d, png): return add_screen(sum(layer(f'{d}/{state}_{n}.exr')*k*(bb(T) if T else 1) for n, (k, T) in MIX[state].items()), layer(f'{d}/{state}_screen.exr'), state, png)
