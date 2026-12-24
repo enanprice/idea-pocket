@@ -32,9 +32,9 @@ def play(notes, end=None):                                      # (time, midi, v
 C, D_, E_, F, G, A, B_ = 60, 62, 64, 65, 67, 69, 71
 YEARS = [(0, 3.4, 8, (36, 48, 55), [G, E_+12, D_+12, None, B_, None, None, None]), (3.4, 2.2, 5, (45, 52, 60), [E_+12, D_+12, B_, None, None]), (5.6, 3.6, 8, (41, 48, 57), [G, A, E_+12, None, D_+12, B_, None, None]), (9.2, 3.4, 8, (38, 45, 53), [A, F+12, E_+12, None, D_+12, B_, None, None]), (12.6, 2.2, 5, (43, 50, 60), [E_+12, D_+12, B_, None, None])]
 for at, L, n, (lo, mid, hi), tune in YEARS:
-    s = L/n; arp = [lo, mid, hi, mid, hi, mid, hi, mid][:n]; play([(at+.02+i*s, m, (.62 if i == 0 else .34)*r.uniform(.9, 1.08)) for i, m in enumerate(arp)]+[(at+.03+(i+.5 if at else i+.5)*s, m, (.66 if i < 3 else .56)*r.uniform(.93, 1.05)) for i, m in enumerate(tune) if m], end=15.15)
+    s = L/n; arp = [lo, mid, hi, mid, hi, mid, hi, mid][:n]; play([(at+.02+i*s, m, (.62 if i == 0 else .34)*r.uniform(.9, 1.08)) for i, m in enumerate(arp)]+[(at+.03+(i+.5 if at else i+.5)*s, m, (.66 if i < 3 else .56)*r.uniform(.93, 1.05)) for i, m in enumerate(tune) if m], end=15.05)
 play([(21.78, 41, .50), (21.80, 57, .36), (21.98, E_+12, .58), (22.30, D_+12, .52), (22.62, 43, .42), (22.66, B_, .50), (23.12, C+12, .66), (23.14, 36, .52), (23.17, 52, .36), (23.20, 55, .32)])
-BUS['piano'] *= (1-np.clip((t-14.95)/.25, 0, 1)+np.clip((t-20.8)/.5, 0, 1))[:, None]
+BUS['piano'] *= (1-np.clip((t-14.85)/.25, 0, 1)+np.clip((t-20.8)/.5, 0, 1))[:, None]
 # ---- each year's own room, cut hard with the picture
 def span(a, b, k=.012): return (np.clip((t-a)/k+.5, 0, 1)*np.clip((b-t)/k+.5, 0, 1))[:, None]
 wrapped = lambda a, b: span(a, b)+span(a-T.LEN, b-T.LEN)+span(a+T.LEN, b+T.LEN)
