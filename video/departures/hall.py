@@ -102,7 +102,7 @@ def light(w):
         col = dict(lamp=look.bb(3300), hall=look.bb(4600), window=look.bb(9000), dawn=look.bb(2600))[n]
         for o in os_: o.data.color = [float(x) for x in col/col.max()]
     for n, vs in GLOW.items():
-        for v in vs: v.default_value = float(w.get(n, 0))*(.35 if v.node.type == 'BACKGROUND' else 1.)
+        for v in vs: v.default_value = float(w.get(n, 0))*(6. if v.node.type == 'BACKGROUND' else 1.)
 REG = (*(B.px((B.LEFT-.06, 0, B.BOT-.05))-[20, -20]), *(B.px((-B.LEFT+.06, 0, B.TOP+.02))+[20, -20]))     # the flaps' part of the canvas: x0, y1, x1, y0
 def crop(): x0 = min(REG[0], B.px((B.LEFT-.06, 0, B.TOP))[0]-20); x1 = max(REG[2], B.px((-B.LEFT+.06, 0, B.BOT))[0]+20); y1 = max(REG[1], B.px((-B.LEFT, 0, B.BOT))[1]+20); y0 = min(REG[3], B.px((B.LEFT, 0, B.TOP))[1]-20); return tuple(int(round(v)) for v in (x0, y0, x1, y1))
 NIGHT = dict(lamp=1., hall=.55, window=.0065); ANGLES = (12, 30, 48, 66, 80, 92, 104, 118, 136, 156, 172)

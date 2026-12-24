@@ -2,7 +2,7 @@
 import sys, os, math, numpy as np, cv2, functools; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path += [HERE, HERE+'/../kettle']
 import board as B, hall as Hl, look as L; from PIL import Image, ImageDraw, ImageFont
 cv2.setNumThreads(1); W, H = 1080, 1920; V = L.view('AgX - Medium High Contrast'); sm = lambda a, b, x: (lambda u: u*u*(3-2*u))(np.clip((x-a)/(b-a), 0, 1))
-WHITE, YEL = np.array([.86, .82, .71], 'f4')/.75, np.array([.98, .60, .055], 'f4')/.75; EXP = 4.6; WB = L.bb(3900)
+WHITE, YEL = np.array([.70, .665, .565], 'f4')/.75, np.array([.80, .515, .018], 'f4')/.75; EXP = 4.6; WB = L.bb(3900)
 X0, Y0, X1, Y1 = [round(v*B.S) for v in Hl.crop()]
 # ---- letters: one picture per character on a whole cell, 1.6 pixels to a millimetre, a little worn
 TP = 1600; GW, GH = round(B.FW*TP), round((B.FL+B.SLIT)*2*TP); _f = ImageFont.truetype(Hl.FONT, int(.0905*TP/.70)); _w = cv2.GaussianBlur(np.random.default_rng(5).standard_normal((900, 900)).astype('f4'), (0, 0), 2.2); _w /= _w.std()
@@ -11,7 +11,7 @@ def glyph(ch, q, c):
     if ch == ' ': return np.zeros((GH, GW), 'f4')
     X = GW*2; im = Image.new('L', (X, GH), 0); d = ImageDraw.Draw(im); b = _f.getbbox(ch, anchor='ls'); cap = _f.getbbox('H', anchor='ls'); w = b[2]-b[0]; d.text((X/2-w/2-b[0], GH/2-(cap[1]+cap[3])/2), ch, 255, _f, 'ls'); a = np.asarray(im, 'f4')/255; k = min(1., .052*TP/w); a = cv2.warpAffine(a, np.float32([[k, 0, GW/2-X/2*k], [0, 1, 0]]), (GW, GH), flags=cv2.INTER_LINEAR)
     if (q, c) == (6, 3): a = cv2.warpAffine(a, cv2.getRotationMatrix2D((GW/2, GH/2), -4.5, 1.), (GW, GH))      # the one crooked letter
-    y, x = (hash((q*31+c*7, ord(ch))) % 640), (q*97+c*53+ord(ch)*11) % 780; wear = _w[y:y+GH, x:x+GW]; a = a*(.93+.05*np.clip(wear, -2, 1))*(1-.55*(wear > 2.35)); return cv2.GaussianBlur(a, (0, 0), 1.0).astype('f4')
+    y, x = (hash((q*31+c*7, ord(ch))) % 640), (q*97+c*53+ord(ch)*11) % 780; wear = _w[y:y+GH, x:x+GW]; a = a*(.90+.07*np.clip(wear, -2, 1))*(1-.7*np.clip((wear-1.9)*2.5, 0, 1)); return cv2.GaussianBlur(a, (0, 0), 1.0).astype('f4')
 def to(quad, x, y, w, h, half, flipv=False):                    # texture half -> picture; quad: hinge left, right, tip right, left
     s = GH/2; src = np.float32([(0, s), (GW, s), (GW, 0), (0, 0)]) if half == 'top' else np.float32([(0, s), (GW, s), (GW, GH), (0, GH)]); return cv2.getPerspectiveTransform(src, np.float32(quad)-np.float32([x, y]))
 def cr(p): a, b = p[1]-p[0], p[3]-p[0]; return a[0]*b[1]-a[1]*b[0]      # < 0: we see the old letter's side
@@ -41,7 +41,7 @@ hue = lambda q, land: (q == 6) if STAR(land) and q in (4, 5, 6) else q % 2 == 1
 # ---- light over time
 LIGHT = dict(Hl.NIGHT, dawn=0.)
 def power(t): dim = sm(16.55, 17.25, t)*(1-sm(26.35, 26.95, t)); w = dict(LIGHT); w['hall'] *= 1-.50*dim; w['window'] *= 1-.12*dim; w['lamp'] *= 1-.24*dim; return w
-DAWN = .95
+DAWN = .78
 def sweep(t):                                                   # the patch of morning crossing the picture from the left
     a, b = sm(20.9, 23.3, t), sm(25.95, 26.93, t); e = a*(1-b)
     if e <= 0: return None
@@ -57,11 +57,26 @@ hand = lambda t, s: sum(a*math.sin(2*math.pi*n*t/B.LEN+p+s) for a, n, p in ((3.0
 def view(t):                                                    # canvas (rendered pixels) -> film, 2x3
     i = t*30; z = np.interp(i, range(810), _z); q = np.interp(i, range(810), _q); a = np.interp(i, range(810), _a); br = 1+.0022*math.sin(2*math.pi*5*t/B.LEN); z *= br; th = math.radians(.10*math.sin(2*math.pi*4*t/B.LEN+1)); k = z/B.S; c, s = math.cos(th)*k, math.sin(th)*k; x0 = B.px((0, 0, B.cell_z(4)))[0]*B.S; X, Y = 543+hand(t, 0.), a+hand(t, 2.1); return np.array([[c, -s, X-c*x0+s*q*B.S], [s, c, Y-s*x0-c*q*B.S]])
 speed = lambda t: abs(np.interp(t*30+4, range(810), _z)-np.interp(t*30-4, range(810), _z))/.27
+def wear():                                                     # years of use on the flaps, and hands on the frame, drawn flat on the board and laid into the picture
+    g = np.random.default_rng(11); k = 2000; w, h = int(-2*B.LEFT*k), int((B.TOP-B.BOT)*k); a = np.zeros((h, w), 'f4')
+    for q in range(B.ROWS):
+        for c in range(B.COLS):
+            x, y = (B.cell_x(c)-B.LEFT)*k, (B.TOP-B.cell_z(q))*k; fw, fl = B.FW*k/2, B.FL*k; one = np.zeros((int(2*fl), int(2*fw)), 'f4'); H_, W_ = one.shape
+            for _ in range(g.poisson(5)): p = g.uniform(0, 1, 2)*[W_, H_]; t = g.normal(math.pi/2, .7); l = g.gamma(2, 13); cv2.line(one, tuple(int(v*8) for v in p), tuple(int(v*8) for v in p+l*np.array([math.cos(t), math.sin(t)])), float(g.uniform(.15, .8)), 1+int(g.random() < .15), cv2.LINE_AA, 3)
+            for _ in range(g.poisson(4)): cv2.circle(one, (int(g.choice([0, W_-1]) if g.random() < .5 else g.uniform(0, W_)), int(g.choice([0, H_-1]))), int(g.integers(1, 5)), float(g.uniform(.3, .9)), -1, cv2.LINE_AA)       # chipped edges
+            y0, x0 = int(y-fl), int(x-fw); a[max(0, y0):y0+H_, x0:x0+W_] = one[max(0, -y0):][:h-max(0, y0)]
+    to_ = B.px(np.array([(B.LEFT, 0, B.TOP), (-B.LEFT, 0, B.TOP), (-B.LEFT, 0, B.BOT), (B.LEFT, 0, B.BOT)]))*B.S; M = cv2.getPerspectiveTransform(np.float32([(0, 0), (w, 0), (w, h), (0, h)]), np.float32(to_)); scr = cv2.warpPerspective(cv2.GaussianBlur(a, (0, 0), .9), M, (B.W, B.H), flags=cv2.INTER_AREA)
+    pr = np.zeros((B.H, B.W), 'f4'); e = .029
+    for _ in range(26):                                         # fingerprints come in groups, where hands took hold
+        s_ = g.integers(3); u = g.uniform(.05, .95); P = [(B.LEFT-e, u), (-B.LEFT+e, u), (u, B.BOT-.03)][s_]
+        for i in range(g.integers(1, 5)): z = (P[0], -.055, B.BOT+P[1]*(B.TOP-B.BOT)+i*.021) if s_ < 2 else (B.LEFT-2*B.LEFT*P[0]+i*.021, -.053, P[1]); p = B.px(np.array(z))*B.S+g.normal(0, 2.5, 2); cv2.ellipse(pr, tuple(int(v) for v in p), (6, 9), float(g.uniform(-40, 40)), 0, 360, float(g.uniform(.12, .34)), -1, cv2.LINE_AA)
+    return scr[..., None], 1-cv2.GaussianBlur(pr, (0, 0), 1.5)[..., None]
 SHUT = np.linspace(0, .011, 7)
 class Film:
     def __init__(s, d):
         rd = lambda f, w, h: cv2.resize(L.read(f'{d}/{f}.exr'), (w, h), interpolation=cv2.INTER_CUBIC).clip(0); s.full = {n: rd(f'full_{n}', B.W, B.H).astype('f4') for n in LIGHT}; s.white = {n: np.zeros((B.H, B.W, 3), 'f4') for n in LIGHT}; s.d = d
         for n in LIGHT: s.white[n][Y0:Y1, X0:X1] = cv2.GaussianBlur(rd(f'white_{n}', X1-X0, Y1-Y0), (0, 0), .8)
+        s.scr, pr = wear(); [np.multiply(v, pr, out=v) for v in s.full.values()]; [np.add(s.full[n], s.scr*.085*s.white[n], out=s.full[n]) for n in LIGHT]
         s.key = None; s.fl = {}; s.mean = {n: float(np.median(s.white[n][Y0+60:Y1-60, X0+60:X1-60])) for n in LIGHT}; s.rest = {}; s.A = np.zeros((B.H, B.W), 'f4'); s.T = np.zeros((B.H, B.W, 3), 'f4')
     def ang(s, k, col, l):
         if (k, col, l) not in s.fl: f = f'{Hl.ANGLES[k]}_{col}_{l}'; s.fl[k, col, l] = cv2.resize(L.read(f'{s.d}/{f}.exr'), (X1-X0, Y1-Y0), interpolation=cv2.INTER_LINEAR).clip(0).astype('f2')
@@ -104,7 +119,7 @@ def half_ink_c(q, c, ch, half): return half_ink(q, c, ch, half, 0. if half == 't
 _y, _x = np.mgrid[0:H, 0:W].astype('f4'); _q2 = ((_x-W/2)**2+(_y-H/2)**2)/(W*W/4+H*H/4)
 def finish(x, seed, t):
     sp = min(1.1, speed(t)*9); x = cv2.warpAffine(x.astype('f4'), view(t), (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)*(1-.26*_q2**1.3)[..., None]; G = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
-    x = G(x, .42+.45*sp)*.86+G(x, 3.)*.09+G(x, 26.)*.05; y = L.tone((x*EXP/WB).astype('f4'), V); r = np.random.default_rng(seed); l = y.mean(-1, keepdims=True); n = G(r.standard_normal((H, W)).astype('f4'), .6)[..., None]*1.5; c = G(r.standard_normal((H, W, 3)).astype('f4'), .9)*2.2
+    x = G(x, .42+.45*sp)*.935+G(x, 3.)*.035+G(x, 26.)*.03; y = L.tone((x*EXP/WB).astype('f4'), V); r = np.random.default_rng(seed); l = y.mean(-1, keepdims=True); n = G(r.standard_normal((H, W)).astype('f4'), .6)[..., None]*1.5; c = G(r.standard_normal((H, W, 3)).astype('f4'), .9)*2.2
     return np.clip(y+(n*.0145+c*.0050)*(.45+1.1*np.sqrt(np.clip(l*(1-l), 0, 1))), 0, 1)
 def safe():                                                     # every letter on every frame inside x 90-960, y 260-1500
     lo, hi = np.array([9e9, 9e9]), -np.array([9e9, 9e9])
