@@ -2,7 +2,7 @@
 import sys, os, math, numpy as np, cv2, functools; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path += [HERE, HERE+'/../kettle']
 import board as B, hall as Hl, look as L; from PIL import Image, ImageDraw, ImageFont
 cv2.setNumThreads(1); W, H = 1080, 1920; V = L.view('AgX - Medium High Contrast'); sm = lambda a, b, x: (lambda u: u*u*(3-2*u))(np.clip((x-a)/(b-a), 0, 1))
-WHITE, YEL = np.array([.70, .665, .565], 'f4')/.75, np.array([.80, .515, .018], 'f4')/.75; EXP = 4.6; WB = L.bb(3900)
+WHITE, YEL = np.array([.70, .665, .565], 'f4')/.75, np.array([.80, .515, .018], 'f4')/.75; GOLD = np.array([.67, .505, .004], 'f4')/.75; EXP = 4.6; WB = L.bb(3900)
 X0, Y0, X1, Y1 = [round(v*B.S) for v in Hl.crop()]
 # ---- letters: one picture per character on a whole cell, 1.6 pixels to a millimetre, a little worn
 TP = 1600; GW, GH = round(B.FW*TP), round((B.FL+B.SLIT)*2*TP); _f = ImageFont.truetype(Hl.FONT, int(.0905*TP/.70)); _w = cv2.GaussianBlur(np.random.default_rng(5).standard_normal((900, 900)).astype('f4'), (0, 0), 2.2); _w /= _w.std()
@@ -76,13 +76,14 @@ class Film:
     def __init__(s, d):
         rd = lambda f, w, h: cv2.resize(L.read(f'{d}/{f}.exr'), (w, h), interpolation=cv2.INTER_CUBIC).clip(0); s.full = {n: rd(f'full_{n}', B.W, B.H).astype('f4') for n in LIGHT}; s.white = {n: np.zeros((B.H, B.W, 3), 'f4') for n in LIGHT}; s.d = d
         for n in LIGHT: s.white[n][Y0:Y1, X0:X1] = cv2.GaussianBlur(rd(f'white_{n}', X1-X0, Y1-Y0), (0, 0), .8)
+        k = s.full['window']; l = k.mean(-1, keepdims=True); s.full['window'] = (l+.42*(k-l))*.62     # a duller, wetter night outside
         s.scr, pr = wear(); [np.multiply(v, pr, out=v) for v in s.full.values()]; [np.add(s.full[n], s.scr*.085*s.white[n], out=s.full[n]) for n in LIGHT]
         s.key = None; s.fl = {}; s.mean = {n: float(np.median(s.white[n][Y0+60:Y1-60, X0+60:X1-60])) for n in LIGHT}; s.rest = {}; s.A = np.zeros((B.H, B.W), 'f4'); s.T = np.zeros((B.H, B.W, 3), 'f4')
     def ang(s, k, col, l):
         if (k, col, l) not in s.fl: f = f'{Hl.ANGLES[k]}_{col}_{l}'; s.fl[k, col, l] = cv2.resize(L.read(f'{s.d}/{f}.exr'), (X1-X0, Y1-Y0), interpolation=cv2.INTER_LINEAR).clip(0).astype('f2')
         return s.fl[k, col, l]
     def light(s, t):
-        w = power(t); m = sweep(t); key = (tuple(w.values()), None if m is None else t)
+        w = power(t); m = sweep(t); e = round(float(sm(20.9, 23.3, t)*(1-sm(25.95, 26.93, t)))*40)/40; YL = YEL*(1-e)+GOLD*e; key = (tuple(w.values()), None if m is None else t)
         if key != s.key:
             s.base = sum(s.full[n]*w[n] for n in ('lamp', 'hall', 'window')); s.wh = sum(s.white[n]*w[n] for n in ('lamp', 'hall', 'window'))
             if m is not None: s.base = s.base+s.full['dawn']*m; s.wh = s.wh+s.white['dawn']*m
@@ -96,7 +97,7 @@ class Film:
                     if b > t: mv.append((a, b, x, y))
                     if b <= t: ch, land = y, b
                 if mv: moving.append((q, c, ch, land)); 
-                if s.rest.get((q, c)) != (ch, hue(q, land)): x, y, w_, h, r = spot(q, c); s.rest[q, c] = (ch, hue(q, land)); a = ink(q, c, ch, ch); k = r > .5; s.A[y:y+h, x:x+w_][k] = a[k]; s.T[y:y+h, x:x+w_][k] = YEL if hue(q, land) else WHITE
+                if s.rest.get((q, c)) != (ch, hue(q, land), e): x, y, w_, h, r = spot(q, c); s.rest[q, c] = (ch, hue(q, land), e); a = ink(q, c, ch, ch); k = r > .5; s.A[y:y+h, x:x+w_][k] = a[k]; s.T[y:y+h, x:x+w_][k] = YL if hue(q, land) else WHITE
         im = s.base*(1-.82*s.A[..., None])+s.T*s.A[..., None]*s.wh
         for q, c, *_ in moving:                                 # moments inside a 1/90 s shutter
             x, y, w_, h, r = spot(q, c); acc = 0
@@ -107,10 +108,10 @@ class Film:
                     if tt < b: cur = (a, b, i, j); break
                     ch, land = j, b
                 S = np.s_[y:y+h, x:x+w_]; th = fallen((tt-cur[0])/(cur[1]-cur[0])) if cur else 180
-                if th < 6 or th > 175: up = dn = cur[2 if th < 6 else 3] if cur else ch; a_ = ink(q, c, up, dn)[..., None]; tn = YEL if hue(q, cur[1] if cur and th > 90 else land) else WHITE; acc = acc+s.base[S]*(1-.82*a_)+tn*a_*s.wh[S]; continue
+                if th < 6 or th > 175: up = dn = cur[2 if th < 6 else 3] if cur else ch; a_ = ink(q, c, up, dn)[..., None]; tn = YL if hue(q, cur[1] if cur and th > 90 else land) else WHITE; acc = acc+s.base[S]*(1-.82*a_)+tn*a_*s.wh[S]; continue
                 k = int(np.argmin(np.abs(np.array(Hl.ANGLES)-th))); R = np.s_[y-Y0:y-Y0+h, x-X0:x-X0+w_]; bk = s.ang(k, 'black', 'night')[R]*s.g; wt = s.ang(k, 'white', 'night')[R]*s.g
                 if s.dawn is not None: bk = bk+s.ang(k, 'black', 'dawn')[R]*s.dawn[S]; wt = wt+s.ang(k, 'white', 'dawn')[R]*s.dawn[S]
-                bk = .72*bk+.28*s.base[S]; wt = .72*wt+.28*s.wh[S]; f, m = falling(q, c, (cur[2], cur[3]), round(th/3)*3); front = cr(corners(q, c, math.radians(round(th/3)*3))) < 0; to_, fr = (YEL if hue(q, cur[1]) else WHITE), (YEL if hue(q, land) else WHITE); st = np.clip(half_ink_c(q, c, cur[3], 'top'), 0, 1), np.clip(half_ink_c(q, c, cur[2], 'bot'), 0, 1)
+                bk = .72*bk+.28*s.base[S]; wt = .72*wt+.28*s.wh[S]; f, m = falling(q, c, (cur[2], cur[3]), round(th/3)*3); front = cr(corners(q, c, math.radians(round(th/3)*3))) < 0; to_, fr = (YL if hue(q, cur[1]) else WHITE), (YL if hue(q, land) else WHITE); st = np.clip(half_ink_c(q, c, cur[3], 'top'), 0, 1), np.clip(half_ink_c(q, c, cur[2], 'bot'), 0, 1)
                 a1, a2, a3 = st[0]*(1-m), st[1]*(1-m), f*m; al = np.clip(a1+a2+a3, 0, 1)[..., None]; col = a1[..., None]*to_+a2[..., None]*fr+a3[..., None]*(fr if front else to_); o = bk*(1-.82*al)+col*wt; k_ = np.maximum(hole(q, c), m)[..., None]; acc = acc+o*k_+im[S]*(1-k_)
             im[S] = acc/len(SHUT)
         return im
