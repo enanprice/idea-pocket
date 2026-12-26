@@ -1,0 +1,22 @@
+{
+ "voices": {
+  "DETECTIVE": "A British woman in her late fifties from Yorkshire in the north of England, with a strong authentic northern English accent. Low-pitched, gravelly, smoky contralto, slow and world-weary. A tired police detective in a serious film drama. Close, dry, understated, realistic acting.",
+  "MAN": "A British man in his early thirties from the south of England, with a natural southern English accent. Light, high tenor voice, breathy, quick and fragile. Heartbroken and close to tears. Serious film drama, realistic understated acting.",
+  "OFFICER": "A young Welsh man of twenty-three from Cardiff, with a strong, musical Welsh accent. Bright, clear, warm, open voice. Out of breath from running. Serious film drama, realistic acting."
+ },
+ "lines": [
+  {"id": "01_detective", "who": "DETECTIVE", "text": "Where was the idea last seen?", "act": "Flat, routine and bored, reading from a form she has read a hundred times. No warmth.", "pause": 0.7},
+  {"id": "02_man", "who": "MAN", "text": "...The shower.", "say": "The shower.", "act": "Deeply ashamed, almost a whisper, looking at the floor, voice trailing away.", "pause": 1.1},
+  {"id": "03_detective", "who": "DETECTIVE", "text": "Was it a good one?", "act": "Careful and gentle, softly spoken, afraid of the answer.", "pause": 0.8},
+  {"id": "04_man", "who": "MAN", "text": "I said 'ooh'. Out loud.", "say": "I said... ooh. Out loud.", "act": "Fighting back tears. His voice cracks and breaks on the word ooh. The last two words are barely audible.", "pause": 1.2},
+  {"id": "05_detective", "who": "DETECTIVE", "text": "Did you write it down?", "act": "Very quiet, very slow, controlled dread, nearly a whisper.", "pause": 0.45},
+  {"id": "06_man", "who": "MAN", "text": "I had shampoo in my—", "say": "I had shampoo in my hair!", "cut_before": "hair", "act": "Panicking and defensive, blurting it out very fast, voice rising.", "pause": 0.0},
+  {"id": "07_detective", "who": "DETECTIVE", "text": "Did you. Write. It down.", "act": "Quiet, cold, contained fury. Even quieter and lower than before. Three separate pieces with a silence between each. She never raises her voice.", "pause": 1.5},
+  {"id": "08_man", "who": "MAN", "text": "I said I'd remember it.", "act": "Sobbing, completely broken, small and childlike, crying as he speaks, voice cracking.", "pause": 0.9},
+  {"id": "09_detective", "who": "DETECTIVE", "text": "They always say that.", "act": "Weary and sad, muttering to herself, exhausted, falling pitch.", "pause": 0.75},
+  {"id": "10_officer", "who": "OFFICER", "text": "We've found it! It came back to him on the toilet!", "act": "Bursting in, breathless and panting with joy, thrilled, blurting out wonderful news.", "pause": 0.9},
+  {"id": "11_man", "who": "MAN", "text": "Is it okay?", "act": "Desperate, trembling hope, holding his breath, barely daring to ask.", "pause": 0.6},
+  {"id": "12_officer", "who": "OFFICER", "text": "It's asking for you.", "act": "Soft, sincere, tender and proud, slightly out of breath, speaking gently to someone who has been through a lot.", "pause": 1.9},
+  {"id": "13_man", "who": "MAN", "text": "...Ooh.", "say": "Ooh.", "act": "Overwhelmed with love and wonder, a soft breathy sigh, tearful and tender.", "pause": 3.0}
+ ]
+}

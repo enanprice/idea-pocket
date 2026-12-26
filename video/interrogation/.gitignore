@@ -1,0 +1,5 @@
+out/
+.tts/
+weights/
+__pycache__/
+.vox/
